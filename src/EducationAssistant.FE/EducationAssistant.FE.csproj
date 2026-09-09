@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SkipClientBuild>false</SkipClientBuild>
+  </PropertyGroup>
+  
+  <ItemGroup>
+    <Content Remove="client\angular.json" />
+    <Content Remove="client\package.json" />
+    <Content Remove="client\package-lock.json" />
+    <Content Remove="client\proxy.conf.json" />
+    <Content Remove="client\tsconfig.json" />
+    <Content Remove="client\tsconfig.app.json" />
+    <Content Remove="client\tsconfig.spec.json" />
+  </ItemGroup>
+
+  <!-- Build Angular and place files into wwwroot -->
+  <Target Name="ClientRestore" BeforeTargets="Build" Condition=" '$(SkipClientBuild)' != 'true' ">
+    <Message Text="[client] npm install" Importance="high" />
+    <Exec WorkingDirectory="client" Command="npm install" />
+  </Target>
+
+  <Target Name="ClientBuild" BeforeTargets="Build" Condition=" '$(SkipClientBuild)' != 'true' ">
+    <Message Text="[client] ng build" Importance="high" />
+    <Exec WorkingDirectory="client" Command="npm run build" />
+  </Target>
+
+  <Target Name="ClientPublish" BeforeTargets="Publish" Condition=" '$(SkipClientBuild)' != 'true' ">
+    <Message Text="[client] ng build (production)" Importance="high" />
+    <Exec WorkingDirectory="client" Command="npm install" />
+    <Exec WorkingDirectory="client" Command="npm run build:prod" />
+  </Target>
+</Project>

@@ -1,0 +1,9 @@
+{
+  "_readme": "Copy this file to appsettings.Local.json (gitignored) and fill in your personal secrets. Loaded after appsettings.{Environment}.json, before environment variables.",
+  "OpenAI": {
+    "ApiKey": "sk-proj-REPLACE_ME"
+  },
+  "ConnectionStrings": {
+    "Postgres": "Host=localhost;Port=5432;Database=educationassistant;Username=postgres;Password=postgres"
+  }
+}

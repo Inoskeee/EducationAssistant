@@ -1,0 +1,444 @@
+<div class="page rubric-page">
+  <!-- ── Top bar ─────────────────────────────────────────────────────────── -->
+  <div class="page-header">
+    <nav class="breadcrumb">
+      <button class="breadcrumb-btn" (click)="goBack()">Лабораторные работы</button>
+      <span class="breadcrumb-sep">›</span>
+      <span class="breadcrumb-cur">
+        @if (meta()) {
+          №{{ meta()!.labNumber }} — {{ meta()!.labTitle }}
+        }
+      </span>
+      <span class="breadcrumb-sep">›</span>
+      <span class="breadcrumb-cur">Рубрикатор</span>
+    </nav>
+
+    <div class="page-header-row">
+      <div>
+        <h2 class="page-title">Рубрикатор проверки</h2>
+        @if (meta()) {
+          <p class="page-sub">
+            <span class="status-chip" [class.ok]="meta()!.compileStatus === 'Ready'"
+                                      [class.pending]="meta()!.compileStatus === 'Pending'"
+                                      [class.failed]="meta()!.compileStatus === 'Failed'"
+                                      [class.missing]="meta()!.compileStatus === 'Missing'">
+              {{ statusLabel() }}
+            </span>
+            <span class="muted">·</span>
+            <span class="muted">Версия {{ meta()!.rubricVersion }}</span>
+            @if (meta()!.compiledAtUtc) {
+              <span class="muted">· обновлён {{ meta()!.compiledAtUtc | date:'d MMM y, HH:mm' }}</span>
+            }
+            @if (meta()!.isRubricManuallyEdited) {
+              <span class="muted">· отредактирован вручную</span>
+            }
+          </p>
+        }
+      </div>
+
+      @if (meta()?.compileStatus === 'Ready' && !loadError()) {
+        <div class="header-actions">
+          @if (isDirty()) {
+            <span class="dirty-pill">Есть несохранённые изменения</span>
+          }
+          <button class="btn-secondary"
+                  [disabled]="saving() || !isDirty()"
+                  (click)="cancelChanges()">Отменить</button>
+          <button class="btn-primary"
+                  [disabled]="saving() || !isDirty()"
+                  (click)="save()">
+            {{ saving() ? 'Сохранение…' : 'Сохранить изменения' }}
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- ── Loading / Errors ────────────────────────────────────────────────── -->
+  @if (loading()) {
+    <div class="state-message">Загрузка рубрикатора…</div>
+  } @else if (loadError()) {
+    <div class="alert-error">{{ loadError() }}</div>
+    <div><button class="btn-secondary" (click)="goBack()">Вернуться к списку</button></div>
+  } @else {
+    @if (meta(); as m) {
+
+    <!-- Pending / Failed / Missing states -->
+    @if (m.compileStatus === 'Pending') {
+      <div class="state-message">
+        Рубрикатор формируется ИИ. Страница автоматически обновится, когда генерация завершится.
+      </div>
+    } @else if (m.compileStatus === 'Failed') {
+      <div class="alert-error">
+        <strong>Не удалось сформировать рубрикатор.</strong>
+        @if (m.compileError) { <div class="muted-small">{{ m.compileError }}</div> }
+      </div>
+    } @else if (m.compileStatus === 'Missing') {
+      <div class="state-message">
+        Рубрикатор ещё не создан. Сохраните рубрикатор вручную — это создаст профиль.
+      </div>
+    }
+
+    <!-- Save errors -->
+    @if (saveError()) {
+      <div class="alert-error">
+        {{ saveError() }}
+        @if (validationErrors().length > 0) {
+          <ul class="validation-list">
+            @for (e of validationErrors(); track $index) {
+              <li>{{ e }}</li>
+            }
+          </ul>
+        }
+      </div>
+    }
+    @if (saveSuccess()) {
+      <div class="alert-success">Рубрикатор сохранён.</div>
+    }
+
+    <!-- ── Compact summary ──────────────────────────────────────────────── -->
+    @if (m.compileStatus === 'Ready' || m.compileStatus === 'Missing') {
+      <section class="rubric-summary">
+        <div class="summary-card"><span class="num">{{ summaryStats().total }}</span><span class="lbl">всего</span></div>
+        <div class="summary-card"><span class="num">{{ summaryStats().enabled }}</span><span class="lbl">включено</span></div>
+        <div class="summary-card"><span class="num">{{ summaryStats().disabled }}</span><span class="lbl">выключено</span></div>
+        <div class="summary-card"><span class="num">{{ summaryStats().required }}</span><span class="lbl">обязательных</span></div>
+        <div class="summary-card high"><span class="num">{{ summaryStats().high }}</span><span class="lbl">критичных</span></div>
+        <div class="summary-card"><span class="num">{{ summaryStats().code }}</span><span class="lbl">код</span></div>
+        <div class="summary-card"><span class="num">{{ summaryStats().report }}</span><span class="lbl">отчёт</span></div>
+        <div class="summary-card"><span class="num">{{ summaryStats().both }}</span><span class="lbl">общие</span></div>
+      </section>
+
+      <!-- All-disabled warning -->
+      @if (summaryStats().total > 0 && summaryStats().enabled === 0) {
+        <div class="alert-warn">
+          Все критерии выключены. AI не будет проверять ни одного критерия.
+        </div>
+      }
+
+      <!-- ── Filters ──────────────────────────────────────────────────────── -->
+      <section class="filters-bar">
+        <input type="text" class="filter-search"
+               placeholder="Поиск по ID, названию или описанию"
+               [ngModel]="searchQuery()"
+               (ngModelChange)="onSearchInput($event)" />
+        <div class="segmented">
+          <button [class.active]="componentFilter() === 'all'" (click)="setComponentFilter('all')">Все</button>
+          <button [class.active]="componentFilter() === 'code'" (click)="setComponentFilter('code')">Код</button>
+          <button [class.active]="componentFilter() === 'report'" (click)="setComponentFilter('report')">Отчёт</button>
+          <button [class.active]="componentFilter() === 'both'" (click)="setComponentFilter('both')">Общие</button>
+          <button [class.active]="componentFilter() === 'disabled'" (click)="setComponentFilter('disabled')">Отключённые</button>
+        </div>
+        <div class="segmented">
+          <button [class.active]="severityFilter() === 'all'" (click)="setSeverityFilter('all')">Все</button>
+          <button [class.active]="severityFilter() === 'high'" (click)="setSeverityFilter('high')">Critical</button>
+          <button [class.active]="severityFilter() === 'medium'" (click)="setSeverityFilter('medium')">Medium</button>
+          <button [class.active]="severityFilter() === 'low'" (click)="setSeverityFilter('low')">Low</button>
+        </div>
+      </section>
+
+      <!-- ── Criteria ─────────────────────────────────────────────────────── -->
+      <section class="rubric-section">
+        <div class="section-header">
+          <h3 class="section-title">Критерии</h3>
+          <button class="btn-primary btn-small" (click)="addCriterion()">+ Добавить критерий</button>
+        </div>
+
+        @if (filteredCriteria().length === 0) {
+          <div class="state-message muted">
+            @if (criteria().length === 0) {
+              Критериев ещё нет. Нажмите «Добавить критерий», чтобы создать первый.
+            } @else {
+              Под фильтр ничего не попало.
+            }
+          </div>
+        } @else {
+          <div class="criteria-list">
+            @for (c of filteredCriteria(); track c.uiId) {
+              <article class="criterion-card"
+                       [class.disabled]="!c.enabled"
+                       [class.sev-high]="c.severityIfMissing === 'high'"
+                       [class.sev-medium]="c.severityIfMissing === 'medium'"
+                       [class.sev-low]="c.severityIfMissing === 'low'">
+
+                <div class="criterion-row">
+                  <span class="id-badge">{{ c.criterionId }}</span>
+                  <h4 class="criterion-title">{{ c.title || '(без названия)' }}</h4>
+                  <span class="chip component">{{ componentLabel(c.component) }}</span>
+                  <span class="chip" [class.required]="c.required">
+                    {{ c.required ? 'Обязательный' : 'Дополнительный' }}
+                  </span>
+                  <span class="chip severity"
+                        [class.severity-high]="c.severityIfMissing === 'high'"
+                        [class.severity-medium]="c.severityIfMissing === 'medium'"
+                        [class.severity-low]="c.severityIfMissing === 'low'">
+                    {{ severityLabel(c.severityIfMissing) }}
+                  </span>
+                  <label class="toggle-wrap">
+                    <input type="checkbox" [checked]="c.enabled" (change)="toggleCriterionEnabled(c.uiId)" />
+                    <span class="toggle-label">{{ c.enabled ? 'Включён' : 'Отключён' }}</span>
+                  </label>
+                  <span class="spacer"></span>
+                  @if (!c.isEditing) {
+                    <button class="icon-btn" title="Редактировать" (click)="startEditCriterion(c.uiId)">✎</button>
+                    <button class="icon-btn danger" title="Удалить" (click)="requestDeleteCriterion(c.uiId)">×</button>
+                  }
+                </div>
+
+                @if (!c.isEditing) {
+                  <p class="criterion-desc">{{ c.description || '(описание не задано)' }}</p>
+                  @if (c.evidenceExpectation) {
+                    <p class="criterion-evidence">
+                      <span class="muted-small">Что должен найти AI как доказательство:</span>
+                      {{ c.evidenceExpectation }}
+                    </p>
+                  }
+                } @else {
+                  <div class="edit-grid">
+                    <label>
+                      ID критерия
+                      <span class="readonly-id">{{ c.criterionId }}</span>
+                    </label>
+                    <label>
+                      Компонент
+                      <select #compSel>
+                        <option value="code" [selected]="c.component === 'code'">Код</option>
+                        <option value="report" [selected]="c.component === 'report'">Отчёт</option>
+                        <option value="both" [selected]="c.component === 'both'">Код + отчёт</option>
+                      </select>
+                    </label>
+                    <label>
+                      Критичность при невыполнении
+                      <select #sevSel>
+                        <option value="low" [selected]="c.severityIfMissing === 'low'">Замечание</option>
+                        <option value="medium" [selected]="c.severityIfMissing === 'medium'">Важно</option>
+                        <option value="high" [selected]="c.severityIfMissing === 'high'">Критично</option>
+                      </select>
+                    </label>
+                    <label class="checkbox-line">
+                      <input type="checkbox" [checked]="c.required" #reqInp />
+                      Обязательный
+                    </label>
+                    <label class="full-row">
+                      Название
+                      <input type="text" [value]="c.title" #titleInp />
+                    </label>
+                    <label class="full-row">
+                      Описание
+                      <textarea rows="3" #descInp>{{ c.description }}</textarea>
+                    </label>
+                    <label class="full-row">
+                      Что должен найти AI как доказательство
+                      <textarea rows="2" #evInp>{{ c.evidenceExpectation }}</textarea>
+                    </label>
+                  </div>
+                  <div class="edit-actions">
+                    <button class="btn-secondary btn-small" (click)="cancelEditCriterion(c.uiId)">Отменить</button>
+                    <button class="btn-primary btn-small" (click)="applyCriterionEdit(c.uiId, {
+                      component: $any(compSel.value),
+                      severityIfMissing: $any(sevSel.value),
+                      required: reqInp.checked,
+                      title: titleInp.value.trim(),
+                      description: descInp.value.trim(),
+                      evidenceExpectation: evInp.value.trim()
+                    })">Применить</button>
+                  </div>
+                }
+              </article>
+            }
+          </div>
+        }
+      </section>
+
+      <!-- Delete-criterion confirmation -->
+      @if (confirmDeleteCriterionId(); as uiId) {
+        <div class="modal-overlay">
+          <div class="modal-card">
+            <h4>Удалить критерий?</h4>
+            <p>Его нельзя будет вернуть после сохранения.</p>
+            <div class="modal-actions">
+              <button class="btn-secondary" (click)="cancelDeleteCriterion()">Отмена</button>
+              <button class="btn-primary danger" (click)="confirmDeleteCriterion()">Удалить</button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- ── Forbidden patterns ─────────────────────────────────────────── -->
+      <section class="rubric-section">
+        <div class="section-header">
+          <h3 class="section-title">Недопустимые решения</h3>
+          <button class="btn-primary btn-small" (click)="addForbiddenPattern()">+ Добавить</button>
+        </div>
+        @if (forbidden().length === 0) {
+          <div class="state-message muted">Нет недопустимых паттернов.</div>
+        } @else {
+          <div class="forbidden-list">
+            @for (p of forbidden(); track p.uiId) {
+              <article class="forbidden-card"
+                       [class.sev-high]="p.severity === 'high'"
+                       [class.sev-medium]="p.severity === 'medium'"
+                       [class.sev-low]="p.severity === 'low'">
+                <div class="criterion-row">
+                  <span class="id-badge">{{ p.patternId }}</span>
+                  <h4 class="criterion-title">{{ p.title || '(без названия)' }}</h4>
+                  <span class="chip component">{{ componentLabel(p.component) }}</span>
+                  <span class="chip severity"
+                        [class.severity-high]="p.severity === 'high'"
+                        [class.severity-medium]="p.severity === 'medium'"
+                        [class.severity-low]="p.severity === 'low'">
+                    {{ severityLabel(p.severity) }}
+                  </span>
+                  <span class="spacer"></span>
+                  @if (!p.isEditing) {
+                    <button class="icon-btn" title="Редактировать" (click)="startEditForbidden(p.uiId)">✎</button>
+                    <button class="icon-btn danger" title="Удалить" (click)="requestDeleteForbidden(p.uiId)">×</button>
+                  }
+                </div>
+                @if (!p.isEditing) {
+                  <p class="criterion-desc">{{ p.description || '(описание не задано)' }}</p>
+                } @else {
+                  <div class="edit-grid">
+                    <label>
+                      ID паттерна
+                      <span class="readonly-id">{{ p.patternId }}</span>
+                    </label>
+                    <label>
+                      Компонент
+                      <select #pcompSel>
+                        <option value="code" [selected]="p.component === 'code'">Код</option>
+                        <option value="report" [selected]="p.component === 'report'">Отчёт</option>
+                        <option value="both" [selected]="p.component === 'both'">Код + отчёт</option>
+                      </select>
+                    </label>
+                    <label>
+                      Критичность
+                      <select #psevSel>
+                        <option value="low" [selected]="p.severity === 'low'">Замечание</option>
+                        <option value="medium" [selected]="p.severity === 'medium'">Важно</option>
+                        <option value="high" [selected]="p.severity === 'high'">Критично</option>
+                      </select>
+                    </label>
+                    <label class="full-row">
+                      Название
+                      <input type="text" [value]="p.title" #ptitleInp />
+                    </label>
+                    <label class="full-row">
+                      Описание
+                      <textarea rows="3" #pdescInp>{{ p.description }}</textarea>
+                    </label>
+                  </div>
+                  <div class="edit-actions">
+                    <button class="btn-secondary btn-small" (click)="cancelEditForbidden(p.uiId)">Отменить</button>
+                    <button class="btn-primary btn-small" (click)="applyForbiddenEdit(p.uiId, {
+                      component: $any(pcompSel.value),
+                      severity: $any(psevSel.value),
+                      title: ptitleInp.value.trim(),
+                      description: pdescInp.value.trim()
+                    })">Применить</button>
+                  </div>
+                }
+              </article>
+            }
+          </div>
+        }
+      </section>
+
+      @if (confirmDeleteForbiddenId(); as uiId) {
+        <div class="modal-overlay">
+          <div class="modal-card">
+            <h4>Удалить паттерн?</h4>
+            <p>Его нельзя будет вернуть после сохранения.</p>
+            <div class="modal-actions">
+              <button class="btn-secondary" (click)="cancelDeleteForbidden()">Отмена</button>
+              <button class="btn-primary danger" (click)="confirmDeleteForbidden()">Удалить</button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- ── Other sections ─────────────────────────────────────────────── -->
+      <section class="rubric-section">
+        <h3 class="section-title">Требования к тестированию</h3>
+        <div class="string-list">
+          @for (item of testingRequirements(); track $index) {
+            <div class="string-row">
+              <input type="text" [value]="item" (input)="updateStringItem('testing', $index, $any($event.target).value)" />
+              <button class="icon-btn danger" (click)="removeStringItem('testing', $index)">×</button>
+            </div>
+          }
+          <button class="btn-secondary btn-small" (click)="addStringItem('testing')">+ Добавить требование</button>
+        </div>
+      </section>
+
+      <section class="rubric-section">
+        <h3 class="section-title">Требования к отчёту</h3>
+        <div class="string-list">
+          @for (item of reportRequirements(); track $index) {
+            <div class="string-row">
+              <input type="text" [value]="item" (input)="updateStringItem('report', $index, $any($event.target).value)" />
+              <button class="icon-btn danger" (click)="removeStringItem('report', $index)">×</button>
+            </div>
+          }
+          <button class="btn-secondary btn-small" (click)="addStringItem('report')">+ Добавить требование</button>
+        </div>
+      </section>
+
+      <section class="rubric-section">
+        <h3 class="section-title">Правила вариантов</h3>
+        <p class="section-hint">
+          Описание того, как формируется вариант задания у разных студентов и чем варианты различаются.
+          AI учитывает это при проверке. Если у всех одно и то же задание — оставьте пустым.
+        </p>
+        <details class="hint-details">
+          <summary>Примеры</summary>
+          <ul class="hint-examples">
+            <li>«Вариант = (номер студента по списку mod 5) + 1. 1 — стек, 2 — очередь, 3 — дек, 4 — приоритетная очередь, 5 — связный список.»</li>
+            <li>«Каждый вариант задаёт размер массива N = 100 + 10 × (вариант − 1).»</li>
+            <li>«У всех одинаковое задание, но входные данные генерируются по seed = ID студента.»</li>
+          </ul>
+        </details>
+        <textarea class="full-textarea" rows="3"
+                  placeholder="Например: вариант = номер студента mod 5 + 1; различаются структурой данных (стек/очередь/...)"
+                  [value]="variantRules() ?? ''"
+                  (input)="setVariantRules($any($event.target).value)"></textarea>
+      </section>
+
+      <section class="rubric-section">
+        <h3 class="section-title">Критические условия</h3>
+        <p class="section-hint">Эти условия трактуются как high-severity. Не используйте баллы.</p>
+        <div class="string-list">
+          @for (item of criticalFailConditions(); track $index) {
+            <div class="string-row">
+              <input type="text" [value]="item" (input)="updateStringItem('critical', $index, $any($event.target).value)" />
+              <button class="icon-btn danger" (click)="removeStringItem('critical', $index)">×</button>
+            </div>
+          }
+          <button class="btn-secondary btn-small" (click)="addStringItem('critical')">+ Добавить условие</button>
+        </div>
+      </section>
+
+      <section class="rubric-section">
+        <h3 class="section-title">Примечание по баллам</h3>
+        <p class="section-hint">
+          Справочное поле <strong>для преподавателя</strong>: ваша личная шкала или комментарий к
+          ручной оценке. <strong>AI это поле игнорирует</strong> и не считает по нему баллы —
+          в системе нет числовой AI-оценки.
+        </p>
+        <details class="hint-details">
+          <summary>Когда это полезно</summary>
+          <ul class="hint-examples">
+            <li>Записать собственную шкалу: «выполнено всё обязательное — 80, тесты +10, оформление +10».</li>
+            <li>Оставить комментарий для коллеги-проверяющего: «вариант 3 сложнее, ставим +5 при выполнении».</li>
+            <li>Временное напоминание себе при ручной выставке оценки.</li>
+          </ul>
+        </details>
+        <textarea class="full-textarea" rows="3"
+                  placeholder="Например: выполнено всё обязательное — 80 баллов; тесты +10; оформление +10"
+                  [value]="teacherGradingNote() ?? ''"
+                  (input)="setTeacherGradingNote($any($event.target).value)"></textarea>
+      </section>
+    }
+    }
+  }
+</div>

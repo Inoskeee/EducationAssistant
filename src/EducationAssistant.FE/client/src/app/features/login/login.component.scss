@@ -1,0 +1,19 @@
+:host {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.muted {
+  margin: 6px 0 18px;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.success {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #047857;
+}

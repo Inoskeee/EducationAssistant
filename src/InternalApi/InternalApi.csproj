@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>EducationAssistant.InternalApi</RootNamespace>
+        <!-- `dotnet user-secrets set OpenAI:ApiKey sk-...` works as an alternative to appsettings.Local.json -->
+        <UserSecretsId>education-assistant-internal-api</UserSecretsId>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="DocumentFormat.OpenXml" Version="3.4.1" />
+        <PackageReference Include="Microsoft.Extensions.AI" Version="10.3.0" />
+        <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.3.0" />
+        <PackageReference Include="Swashbuckle.AspNetCore" Version="10.1.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
+        <PackageReference Include="Hangfire.AspNetCore" Version="1.8.14" />
+        <PackageReference Include="Hangfire.PostgreSql" Version="1.20.9" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Application\Application.csproj" />
+        <ProjectReference Include="..\Infrastructure\Infrastructure.csproj" />
+        <!-- Needed so MigrateOnStartup can find the migrations assembly at runtime -->
+        <ProjectReference Include="..\Infrastructure.Migrations\Infrastructure.Migrations.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Personal secrets: never published, never packed -->
+        <Content Update="appsettings.Local.json" CopyToPublishDirectory="Never" Condition="Exists('appsettings.Local.json')" />
+        <Content Update="appsettings.Local.json.example" CopyToPublishDirectory="Never" />
+    </ItemGroup>
+
+</Project>

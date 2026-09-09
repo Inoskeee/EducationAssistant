@@ -1,0 +1,239 @@
+<div class="create-page">
+  <div class="create-header">
+    <button class="btn-back" (click)="cancel()">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+      </svg>
+      Назад
+    </button>
+    <h2 class="create-title">{{ pageTitle }}</h2>
+    @if (isEditMode) {
+      <button type="button" class="btn-rubric" (click)="openRubric()">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+        </svg>
+        Рубрикатор
+      </button>
+    }
+  </div>
+
+  @if (loadingLab()) {
+    <div class="field-hint">Загрузка данных…</div>
+  }
+
+  @if (submitSuccess()) {
+    <div class="alert-success">
+      {{ isEditMode ? 'Изменения сохранены! Перенаправление…' : 'Лабораторная создана успешно! Перенаправление…' }}
+    </div>
+  }
+
+  @if (!submitSuccess() && !loadingLab()) {
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+
+      <!-- Title -->
+      <div class="field">
+        <label class="field-label" for="title">Название <span class="required">*</span></label>
+        <input
+          id="title"
+          type="text"
+          class="field-input"
+          formControlName="title"
+          placeholder="Например: Лабораторная работа по массивам"
+          [class.invalid]="titleCtrl.invalid && titleCtrl.touched" />
+        @if (titleCtrl.invalid && titleCtrl.touched) {
+          <span class="field-error">Введите название лабораторной</span>
+        }
+      </div>
+
+      <!-- Stream -->
+      <div class="field">
+        <label class="field-label" for="stream">Поток студентов <span class="required">*</span></label>
+        @if (streamsLoading()) {
+          <div class="field-hint">Загрузка потоков…</div>
+        } @else {
+          <select
+            id="stream"
+            class="field-select"
+            formControlName="streamId"
+            [class.invalid]="streamCtrl.invalid && streamCtrl.touched">
+            <option [ngValue]="null" disabled>Выберите поток</option>
+            @for (stream of streams(); track stream.id) {
+              <option [ngValue]="stream.id">{{ stream.code }}</option>
+            }
+          </select>
+        }
+        @if (streamCtrl.invalid && streamCtrl.touched) {
+          <span class="field-error">Выберите поток</span>
+        }
+      </div>
+
+      <!-- Max Attempts + Deadline row -->
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="maxAttempts">Лимит попыток <span class="required">*</span></label>
+          <input
+            id="maxAttempts"
+            type="number"
+            class="field-input"
+            formControlName="maxAttempts"
+            min="1"
+            max="20"
+            [class.invalid]="maxAttemptsCtrl.invalid && maxAttemptsCtrl.touched" />
+          @if (maxAttemptsCtrl.invalid && maxAttemptsCtrl.touched) {
+            <span class="field-error">Введите число от 1 до 20</span>
+          }
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="deadline">Дедлайн (необязательно)</label>
+          <input
+            id="deadline"
+            type="datetime-local"
+            class="field-input"
+            formControlName="deadlineUtc" />
+        </div>
+      </div>
+
+      <!-- Description (Rich Text) -->
+      <div class="field">
+        <label class="field-label">Описание задания</label>
+        <div class="quill-wrap">
+          <quill-editor
+            formControlName="description"
+            [modules]="quillModules"
+            placeholder="Опишите задание, требования, примеры…">
+          </quill-editor>
+        </div>
+      </div>
+
+      <!-- Evaluation Prompt -->
+      <div class="field">
+        <label class="field-label" for="evaluationPrompt">
+          Промпт проверки / критерии
+          <span class="field-hint-inline">— дополнительные инструкции для AI-рецензента (необязательно)</span>
+        </label>
+        <textarea
+          id="evaluationPrompt"
+          class="field-input"
+          formControlName="evaluationPrompt"
+          rows="5"
+          maxlength="4000"
+          placeholder="Например: строго проверять наличие блок-схемы, штрафовать за отсутствие обработки исключений…"
+          [class.invalid]="evaluationPromptCtrl.invalid && evaluationPromptCtrl.touched">
+        </textarea>
+        <div class="field-hint">
+          {{ evaluationPromptCtrl.value?.length ?? 0 }} / 4000 символов
+        </div>
+        @if (evaluationPromptCtrl.invalid && evaluationPromptCtrl.touched) {
+          <span class="field-error">Максимум 4000 символов</span>
+        }
+      </div>
+
+      <!-- Component configuration -->
+      <div class="field">
+        <label class="field-label">Компоненты проверки <span class="required">*</span></label>
+        <div class="component-checks">
+
+          <label class="comp-toggle comp-toggle--report">
+            <input type="checkbox" formControlName="reportEnabled" />
+            <div class="comp-toggle-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+            </div>
+            <div class="comp-toggle-body">
+              <span class="comp-toggle-name">Отчёт</span>
+              <span class="comp-toggle-hint">PDF или DOCX</span>
+            </div>
+            <div class="comp-toggle-indicator"></div>
+          </label>
+
+          <label class="comp-toggle comp-toggle--code">
+            <input type="checkbox" formControlName="codeEnabled" />
+            <div class="comp-toggle-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+              </svg>
+            </div>
+            <div class="comp-toggle-body">
+              <span class="comp-toggle-name">Код</span>
+              <span class="comp-toggle-hint">ZIP-архив с исходниками</span>
+            </div>
+            <div class="comp-toggle-indicator"></div>
+          </label>
+
+        </div>
+        @if (componentError) {
+          <span class="field-error">Выберите хотя бы один компонент</span>
+        }
+      </div>
+
+      <!-- Assignment File -->
+      <div class="field">
+        <label class="field-label">
+          Файл задания
+          @if (!isEditMode) { <span class="required">*</span> }
+          @if (isEditMode && editLab()?.hasAssignmentFile && !selectedFile()) {
+            <span class="field-hint-inline">— текущий файл сохранится</span>
+          }
+        </label>
+
+        @if (!selectedFile()) {
+          <div
+            class="drop-zone"
+            (dragover)="onDragOver($event)"
+            (drop)="onDrop($event)"
+            (click)="fileInput.click()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+            </svg>
+            <p>
+              @if (isEditMode && editLab()?.hasAssignmentFile) {
+                Перетащите или <span class="drop-link">выберите новый файл</span> (заменит текущий)
+              } @else {
+                Перетащите или <span class="drop-link">выберите файл</span>
+              }
+            </p>
+            <p class="drop-hint">PDF, DOCX · до 10 МБ</p>
+            <input #fileInput type="file" accept=".pdf,.docx" (change)="onFileSelected($event)" hidden />
+          </div>
+        } @else {
+          <div class="file-card">
+            <div class="file-icon" [class.pdf]="fileTypeLabel(selectedFile()!) === 'PDF'">
+              {{ fileTypeLabel(selectedFile()!) }}
+            </div>
+            <div class="file-info">
+              <span class="file-name">{{ selectedFile()!.name }}</span>
+              <span class="file-meta">{{ fileSizeLabel(selectedFile()!) }}</span>
+            </div>
+            <button type="button" class="btn-icon" (click)="clearFile()">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+        }
+
+        @if (fileError()) {
+          <span class="field-error">{{ fileError() }}</span>
+        }
+      </div>
+
+      @if (submitError()) {
+        <div class="alert-error">{{ submitError() }}</div>
+      }
+
+      <!-- Actions -->
+      <div class="form-actions">
+        <button type="button" class="btn-secondary" (click)="cancel()">Отмена</button>
+        <button type="submit" class="btn-primary" [disabled]="isSubmitting()">
+          @if (isSubmitting()) {
+            <span class="spinner"></span> {{ submittingLabel }}
+          } @else {
+            {{ submitLabel }}
+          }
+        </button>
+      </div>
+    </form>
+  }
+</div>

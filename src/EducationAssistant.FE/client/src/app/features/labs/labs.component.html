@@ -1,0 +1,902 @@
+<div class="page">
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- TEACHER VIEW: lab management list                                      -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  @if (isTeacher && view() === 'list') {
+    <div class="page-header">
+      <div class="page-header-row">
+        <div>
+          <h2 class="page-title">Лабораторные работы</h2>
+          <p class="page-sub">Управление лабораторными работами. Студенты видят только назначенные им лабораторные.</p>
+        </div>
+        <button class="btn-primary" (click)="goToCreateLab()">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+          </svg>
+          Создать лабораторную
+        </button>
+      </div>
+    </div>
+
+    @if (teacherListLoading()) {
+      <div class="state-message">Загрузка…</div>
+    } @else if (teacherListError()) {
+      <div class="alert-error">{{ teacherListError() }}</div>
+    } @else if (teacherLabs().length === 0) {
+      <div class="state-message">Лабораторных работ пока нет. Создайте первую.</div>
+    } @else {
+      <div class="teacher-lab-list">
+        @for (lab of teacherLabs(); track lab.id) {
+          <div class="teacher-lab-card">
+            <div class="teacher-lab-top">
+              <span class="lab-num">№{{ lab.number }}</span>
+              <span class="lab-title-text">{{ lab.title }}</span>
+              @if (!lab.isActive) {
+                <span class="badge-inactive">Неактивна</span>
+              }
+            </div>
+            <div class="teacher-lab-actions">
+              <button class="btn-submissions" (click)="viewTeacherLabSubmissions(lab)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                </svg>
+                Работы студентов
+              </button>
+              <button class="btn-edit" (click)="goToEditLab(lab)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                </svg>
+                Редактировать
+              </button>
+            </div>
+            <div class="teacher-lab-meta">
+              <span class="meta-chip streams">{{ streamsLabel(lab) }}</span>
+              <span class="meta-chip attempts">Лимит: {{ lab.defaultMaxAttempts }} попыток</span>
+              @if (lab.codeEnabled) { <span class="meta-chip component-code">Код</span> }
+              @if (lab.reportEnabled) { <span class="meta-chip component-report">Отчёт</span> }
+              @if (lab.hasAssignmentFile) { <span class="meta-chip file">Файл задания</span> }
+              @if (lab.deadlineUtc) { <span class="meta-chip deadline">{{ lab.deadlineUtc | date:'d MMM y' }}</span> }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  }
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- TEACHER VIEW: component submissions for a lab                          -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  @if (isTeacher && view() === 'teacher-lab-submissions') {
+    <div class="page-header">
+      <nav class="breadcrumb">
+        <button class="breadcrumb-btn" (click)="goToTeacherLabList()">Лабораторные работы</button>
+        <span class="breadcrumb-sep">›</span>
+        <span class="breadcrumb-cur">№{{ selectedTeacherLab()?.number }} — {{ selectedTeacherLab()?.title }}</span>
+      </nav>
+    </div>
+
+    <div class="section-card">
+      <div class="section-card-header">
+        <span>Сданные работы студентов</span>
+        <div class="component-filter">
+          <button class="filter-btn" [class.active]="teacherComponentFilter() === 'all'" (click)="setTeacherFilter('all')">Все</button>
+          <button class="filter-btn" [class.active]="teacherComponentFilter() === 'Code'" (click)="setTeacherFilter('Code')">Код</button>
+          <button class="filter-btn" [class.active]="teacherComponentFilter() === 'Report'" (click)="setTeacherFilter('Report')">Отчёт</button>
+        </div>
+      </div>
+
+      @if (teacherSubmissionsLoading()) {
+        <div class="state-message">Загрузка…</div>
+      } @else if (teacherSubmissionsError()) {
+        <div class="alert-error">{{ teacherSubmissionsError() }}</div>
+      } @else if (filteredTeacherSubmissions().length === 0) {
+        <div class="state-message">Студенты ещё не сдавали работы по этой лабораторной.</div>
+      } @else {
+        <div class="teacher-submissions-list">
+          @for (row of filteredTeacherSubmissions(); track row.submissionId) {
+            <div class="teacher-submission-row" (click)="openTeacherComponentSubmission(row)">
+              <div class="tsub-left">
+                <span class="component-badge" [class]="'comp-' + row.component.toLowerCase()">
+                  {{ componentLabel(row.component) }}
+                </span>
+                <span class="tsub-student">{{ row.studentName }}</span>
+                <span class="tsub-meta">{{ row.studentEmail }} · Попытка {{ row.attemptNumber }} · {{ row.originalFileName }}</span>
+              </div>
+              <div class="tsub-right">
+                @if (row.reviewStatus) {
+                  <span class="sub-review-status" [class]="'review-' + row.reviewStatus">{{ reviewStatusLabels[row.reviewStatus] }}</span>
+                }
+                @if ((row.issuesHigh ?? 0) > 0) {
+                  <span class="tsub-high-issues">{{ row.issuesHigh }} крит.</span>
+                }
+                <span class="sub-status" [class]="'status-' + row.status.toLowerCase()">{{ statusLabel(row.status) }}</span>
+                <span class="tsub-date">{{ row.createdAtUtc | date:'d MMM, HH:mm' }}</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#9ca3af" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- STUDENT VIEW: lab list                                                 -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  @if (!isTeacher && view() === 'list') {
+    <div class="page-header">
+      <h2 class="page-title">Лабораторные работы</h2>
+      <p class="page-sub">Выберите лабораторную работу, чтобы загрузить код или отчёт.</p>
+    </div>
+
+    @if (listLoading()) {
+      <div class="state-message">Загрузка…</div>
+    } @else if (listError()) {
+      <div class="alert-error">{{ listError() }}</div>
+    } @else if (labWorks().length === 0) {
+      <div class="state-message">Лабораторных работ пока нет.</div>
+    } @else {
+      <div class="lab-list">
+        @for (lab of labWorks(); track lab.id) {
+          <div class="lab-card" (click)="selectLab(lab)">
+            <div class="lab-num">№{{ lab.number }}</div>
+            <div class="lab-info">
+              <span class="lab-title">{{ lab.title }}</span>
+              <div class="lab-components">
+                @if (lab.codeEnabled) {
+                  <span class="badge-component code">Код: {{ lab.codeAttemptsUsed }}/{{ lab.attemptsAllowed ?? lab.defaultMaxAttempts }}</span>
+                }
+                @if (lab.reportEnabled) {
+                  <span class="badge-component report">Отчёт: {{ lab.reportAttemptsUsed }}/{{ lab.attemptsAllowed ?? lab.defaultMaxAttempts }}</span>
+                }
+              </div>
+              @if (lab.deadlineUtc) {
+                <span class="lab-deadline">Дедлайн: {{ lab.deadlineUtc | date:'d MMM y, HH:mm' }}</span>
+              }
+            </div>
+            <div class="lab-badges">
+              @if (lab.hasAssignmentFile) {
+                <span class="badge-file" title="Есть файл задания">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/>
+                  </svg>
+                </span>
+              }
+              <svg class="lab-arrow" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+              </svg>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  }
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- STUDENT VIEW: lab-detail — component hub                               -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  @if (!isTeacher && view() === 'lab-detail') {
+    @if (selectedLab(); as lab) {
+      <nav class="breadcrumb">
+        <button class="breadcrumb-btn" (click)="goToList()">Лабораторные работы</button>
+        <span class="breadcrumb-sep">›</span>
+        <span class="breadcrumb-cur">{{ lab.title }}</span>
+      </nav>
+
+      <!-- Compact lab header -->
+      <div class="lab-hub-header">
+        <div class="lab-hub-title-row">
+          <span class="lab-hub-num">№{{ lab.number }}</span>
+          <h2 class="lab-hub-title">{{ lab.title }}</h2>
+          @if (!lab.isActive) { <span class="badge-inactive">Неактивна</span> }
+        </div>
+        @if (lab.description) {
+          <div class="lab-desc-body ql-editor" [innerHTML]="safeHtml(lab.description)"></div>
+        }
+        @if (lab.deadlineUtc || lab.hasAssignmentFile) {
+          <div class="lab-hub-actions">
+            @if (lab.deadlineUtc) {
+              <div class="lab-deadline-chip">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                </svg>
+                Дедлайн: {{ lab.deadlineUtc | date:'d MMM y, HH:mm' }}
+              </div>
+            }
+            @if (lab.hasAssignmentFile) {
+              <button class="btn-download-sm" (click)="downloadAssignmentFile()" [disabled]="isDownloading()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                </svg>
+                @if (isDownloading()) { Загрузка… } @else { Скачать задание }
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Component selection hub -->
+      <div class="hub-section">
+        <div class="hub-section-label">Выберите компонент для сдачи</div>
+        <div class="hub-grid" [class.hub-single]="!(lab.codeEnabled && lab.reportEnabled)">
+
+          @if (lab.codeEnabled) {
+            <div class="hub-card hub-code" [class.exhausted]="!canSubmitComponent('code', lab)" (click)="selectComponent('code')">
+              <div class="hub-card-header">
+                <div class="hub-icon hub-icon-code">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+                  </svg>
+                </div>
+                @if (!canSubmitComponent('code', lab)) {
+                  <span class="hub-exhausted-badge">Лимит исчерпан</span>
+                }
+              </div>
+              <div class="hub-card-title">Код</div>
+              <div class="hub-card-sub">ZIP-архив с исходным кодом</div>
+              <div class="hub-card-attempts">
+                <div class="hub-dots">
+                  @for (i of attemptsArray(lab.attemptsAllowed ?? lab.defaultMaxAttempts); track i) {
+                    <span class="hub-dot" [class.used]="i < lab.codeAttemptsUsed"></span>
+                  }
+                </div>
+                <span class="hub-attempts-text">{{ lab.codeAttemptsUsed }} из {{ lab.attemptsAllowed ?? lab.defaultMaxAttempts }} попыток</span>
+              </div>
+              <div class="hub-cta">
+                {{ canSubmitComponent('code', lab) ? 'Открыть' : 'Посмотреть результаты' }}
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+              </div>
+            </div>
+          }
+
+          @if (lab.reportEnabled) {
+            <div class="hub-card hub-report" [class.exhausted]="!canSubmitComponent('report', lab)" (click)="selectComponent('report')">
+              <div class="hub-card-header">
+                <div class="hub-icon hub-icon-report">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  </svg>
+                </div>
+                @if (!canSubmitComponent('report', lab)) {
+                  <span class="hub-exhausted-badge">Лимит исчерпан</span>
+                }
+              </div>
+              <div class="hub-card-title">Отчёт</div>
+              <div class="hub-card-sub">Документ в формате PDF или DOCX</div>
+              <div class="hub-card-attempts">
+                <div class="hub-dots">
+                  @for (i of attemptsArray(lab.attemptsAllowed ?? lab.defaultMaxAttempts); track i) {
+                    <span class="hub-dot" [class.used]="i < lab.reportAttemptsUsed"></span>
+                  }
+                </div>
+                <span class="hub-attempts-text">{{ lab.reportAttemptsUsed }} из {{ lab.attemptsAllowed ?? lab.defaultMaxAttempts }} попыток</span>
+              </div>
+              <div class="hub-cta">
+                {{ canSubmitComponent('report', lab) ? 'Открыть' : 'Посмотреть результаты' }}
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+              </div>
+            </div>
+          }
+
+        </div>
+      </div>
+    }
+  }
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- STUDENT VIEW: component-detail — upload + history                      -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  @if (!isTeacher && view() === 'component-detail') {
+    @if (selectedLab(); as lab) {
+      @if (activeComponent(); as comp) {
+        <nav class="breadcrumb">
+          <button class="breadcrumb-btn" (click)="goToList()">Лабораторные работы</button>
+          <span class="breadcrumb-sep">›</span>
+          <button class="breadcrumb-btn" (click)="goToLabDetail()">{{ lab.title }}</button>
+          <span class="breadcrumb-sep">›</span>
+          <span class="breadcrumb-cur">{{ comp === 'code' ? 'Код' : 'Отчёт' }}</span>
+        </nav>
+
+        <!-- Component page header -->
+        <div class="comp-detail-header" [class.comp-header-code]="comp === 'code'" [class.comp-header-report]="comp === 'report'">
+          <div class="comp-detail-icon" [class.icon-code]="comp === 'code'" [class.icon-report]="comp === 'report'">
+            @if (comp === 'code') {
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+              </svg>
+            } @else {
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+            }
+          </div>
+          <div class="comp-detail-info">
+            <h2 class="comp-detail-title">{{ comp === 'code' ? 'Код' : 'Отчёт' }}</h2>
+            <div class="comp-detail-meta">
+              <span>{{ comp === 'code' ? 'ZIP-архив' : 'PDF, DOCX' }}</span>
+              <span class="comp-detail-dot">·</span>
+              <span>{{ attemptsLabel(comp, lab) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Upload section -->
+        @if (!canSubmitComponent(comp, lab)) {
+          <div class="limit-banner">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+            </svg>
+            Лимит попыток исчерпан. Обратитесь к преподавателю для получения дополнительных попыток.
+          </div>
+        } @else {
+          <div class="upload-section">
+            @if (!(comp === 'code' ? codeState() : reportState()).selectedFile) {
+              <div
+                class="drop-zone"
+                [class.drag-over]="(comp === 'code' ? codeState() : reportState()).isDragOver"
+                (dragover)="onDragOver($event, comp)"
+                (dragleave)="onDragLeave(comp)"
+                (drop)="onDrop($event, comp)"
+                (click)="componentFileInput.click()">
+                <div class="drop-icon">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                  </svg>
+                </div>
+                <p class="drop-title">
+                  {{ comp === 'code' ? 'Перетащите ZIP-архив или' : 'Перетащите отчёт или' }}
+                  <span class="drop-link">выберите файл</span>
+                </p>
+                <p class="drop-hint">{{ comp === 'code' ? 'ZIP · до 25 МБ' : 'PDF, DOCX · до 25 МБ' }}</p>
+                <input
+                  #componentFileInput
+                  type="file"
+                  [accept]="comp === 'code' ? '.zip,application/zip,application/x-zip-compressed' : '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'"
+                  (change)="onFileSelected($event, comp)"
+                  hidden />
+              </div>
+            }
+
+            @if ((comp === 'code' ? codeState() : reportState()).selectedFile; as file) {
+              <div class="file-card">
+                <div class="file-icon" [class.zip]="comp === 'code'" [class.pdf]="fileTypeLabel(file) === 'PDF'" [class.docx]="fileTypeLabel(file) === 'DOCX'">
+                  {{ comp === 'code' ? 'ZIP' : fileTypeLabel(file) }}
+                </div>
+                <div class="file-info">
+                  <span class="file-name">{{ file.name }}</span>
+                  <span class="file-meta">{{ fileSizeLabel(file) }}</span>
+                </div>
+                <button class="btn-icon" title="Удалить" (click)="clearComponentFile(comp)">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+              <div class="upload-actions">
+                <button class="btn-primary" [disabled]="(comp === 'code' ? codeState() : reportState()).isUploading" (click)="submitComponent(comp)">
+                  @if ((comp === 'code' ? codeState() : reportState()).isUploading) {
+                    <span class="spinner"></span> Отправка…
+                  } @else {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                    </svg>
+                    Отправить на проверку
+                  }
+                </button>
+                <button class="btn-ghost" (click)="clearComponentFile(comp)">Отмена</button>
+              </div>
+            }
+
+            @if ((comp === 'code' ? codeState() : reportState()).uploadError) {
+              <div class="alert-error">{{ (comp === 'code' ? codeState() : reportState()).uploadError }}</div>
+            }
+          </div>
+        }
+
+        <!-- Submission history -->
+        <div class="history-section">
+          <div class="history-header">
+            <span class="history-title">История попыток</span>
+            @if ((comp === 'code' ? codeState() : reportState()).submissions.length > 0) {
+              <span class="history-count">{{ (comp === 'code' ? codeState() : reportState()).submissions.length }}</span>
+            }
+          </div>
+
+          @if ((comp === 'code' ? codeState() : reportState()).submissionsLoading) {
+            <div class="state-message">Загрузка истории…</div>
+          } @else if ((comp === 'code' ? codeState() : reportState()).submissions.length === 0) {
+            <div class="history-empty">
+              <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="#d1d5db" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+              </svg>
+              <p>Попыток пока нет</p>
+            </div>
+          } @else {
+            <div class="submission-list">
+              @for (sub of (comp === 'code' ? codeState() : reportState()).submissions; track sub.id) {
+                <button class="submission-row" (click)="openComponentSubmission(comp, sub)">
+                  <div class="sub-left">
+                    <span class="sub-attempt">Попытка {{ sub.attemptNumber }}</span>
+                    <span class="sub-file">{{ sub.originalFileName }}</span>
+                  </div>
+                  <div class="sub-right">
+                    @if (sub.reviewStatus && sub.status === 'Completed') {
+                      <span class="sub-review-status" [class]="'review-' + sub.reviewStatus">{{ reviewStatusLabels[sub.reviewStatus] }}</span>
+                    }
+                    @if ((sub.issuesHigh ?? 0) > 0) {
+                      <span class="tsub-high-issues">{{ sub.issuesHigh }} крит.</span>
+                    }
+                    <span class="sub-status" [class]="'status-' + sub.status.toLowerCase()">{{ statusLabel(sub.status) }}</span>
+                    <span class="sub-date">{{ sub.createdAtUtc | date:'d MMM, HH:mm' }}</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                    </svg>
+                  </div>
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+      }
+    }
+  }
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- SUBMISSION DETAIL (student and teacher)                                -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  @if (view() === 'submission-detail') {
+    @if (isTeacher) {
+      <nav class="breadcrumb">
+        <button class="breadcrumb-btn" (click)="goToTeacherLabList()">Лабораторные работы</button>
+        <span class="breadcrumb-sep">›</span>
+        <button class="breadcrumb-btn" (click)="goToTeacherSubmissionsList()">
+          №{{ selectedTeacherLab()?.number }} — {{ selectedTeacherLab()?.title }}
+        </button>
+        <span class="breadcrumb-sep">›</span>
+        <span class="breadcrumb-cur">
+          {{ componentLabel(submissionDetail()?.component ?? '') }} · Попытка {{ submissionDetail()?.attemptNumber }}
+        </span>
+      </nav>
+    } @else {
+      <nav class="breadcrumb">
+        <button class="breadcrumb-btn" (click)="goToList()">Лабораторные работы</button>
+        <span class="breadcrumb-sep">›</span>
+        <button class="breadcrumb-btn" (click)="goToLabDetail()">{{ selectedLab()?.title }}</button>
+        <span class="breadcrumb-sep">›</span>
+        <button class="breadcrumb-btn" (click)="goToComponentDetail()">
+          {{ componentLabel(activeComponent() ?? submissionDetail()?.component ?? '') }}
+        </button>
+        <span class="breadcrumb-sep">›</span>
+        <span class="breadcrumb-cur">Попытка {{ submissionDetail()?.attemptNumber }}</span>
+      </nav>
+    }
+
+    @if (detailLoading()) {
+      <div class="state-message">Загрузка результата…</div>
+    }
+
+    @if (!detailLoading()) {
+      @if (submissionDetail(); as detail) {
+
+        @if (detail.component) {
+          <div class="detail-component-header">
+            <span class="component-badge" [class]="'comp-' + detail.component.toLowerCase()">
+              {{ componentLabel(detail.component) }}
+            </span>
+            <span class="detail-attempt">Попытка {{ detail.attemptNumber }}</span>
+          </div>
+        }
+
+        @if (detail.status === 'Failed') {
+          <div class="alert-error">
+            Анализ завершился ошибкой: {{ detail.errorMessage ?? 'Неизвестная ошибка' }}
+          </div>
+        }
+
+        @if (detail.status === 'Processing') {
+          <div class="processing-state">
+            <div class="processing-icon">
+              <span class="spinner spinner-lg"></span>
+            </div>
+            <h3 class="processing-title">Работа проверяется</h3>
+            <p class="processing-hint">
+              Проверка выполняется в фоне. Вы можете закрыть страницу и вернуться позже — результат сохранится.
+            </p>
+          </div>
+        }
+
+        @if (parsedResult(); as r) {
+          <div class="result-wrap">
+
+            <div class="result-meta">
+              <h3 class="result-title">{{ r.meta.document_title }}</h3>
+              <span class="result-date">{{ r.meta.analyzed_at_utc | date:'d MMM y, HH:mm' }}</span>
+            </div>
+
+            <!-- Suspicious fragments (teacher only) -->
+            @if (isTeacher) {
+              <div class="suspicious-section" [class.suspicious-has-items]="suspiciousFragmentsState() === 'loaded'">
+                <div class="suspicious-header" (click)="toggleSuspiciousFragments()">
+                  <div class="suspicious-title-row">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    <span>Подозрительные места</span>
+                    @if (suspiciousFragmentsState() === 'loading') {
+                      <span class="fragment-state-badge loading">Загрузка…</span>
+                    } @else if (suspiciousFragmentsState() === 'loaded') {
+                      <span class="fragment-count-badge">{{ suspiciousFragments().length }}</span>
+                    } @else if (suspiciousFragmentsState() === 'empty') {
+                      <span class="fragment-state-badge empty">Не обнаружено</span>
+                    }
+                  </div>
+                  <span class="toggle-icon">{{ showSuspiciousFragments() ? '▲' : '▼' }}</span>
+                </div>
+                @if (showSuspiciousFragments() && suspiciousFragmentsState() === 'loaded') {
+                  <div class="suspicious-body">
+                    <div class="suspicious-warning">
+                      ⚠ Метки являются вероятностной оценкой и требуют устной валидации со студентом.
+                    </div>
+                    @for (f of suspiciousFragments(); track f.id) {
+                      <div class="fragment-card" [class]="fragmentRiskLevel(f.confidenceLevel)">
+                        <div class="fragment-top">
+                          <span class="fragment-badge" [class]="fragmentRiskLevel(f.confidenceLevel)">
+                            {{ fragmentRiskLabel(f.confidenceLevel) }}
+                          </span>
+                          <span class="fragment-category">{{ fragmentCategoryLabel(f.category) }}</span>
+                          <span class="fragment-location">{{ fragmentLocationLabel(f) }}</span>
+                        </div>
+                        @if (f.signals && f.signals.length > 0) {
+                          <div class="fragment-signals">
+                            @for (s of f.signals; track $index) {
+                              <span class="signal-pill">{{ fragmentSignalLabel(s) }}</span>
+                            }
+                          </div>
+                        }
+                        <p class="fragment-reason">{{ f.reason }}</p>
+                        @if (f.teacherQuestions && f.teacherQuestions.length > 0) {
+                          <div class="fragment-questions">
+                            <div class="fragment-questions-title">Вопросы для устного опроса:</div>
+                            <ol class="fragment-questions-list">
+                              @for (q of f.teacherQuestions; track $index) {
+                                <li>{{ q }}</li>
+                              }
+                            </ol>
+                          </div>
+                        }
+                        @if (f.excerpt) {
+                          <div class="fragment-excerpt-wrap">
+                            <pre class="fragment-excerpt">{{ f.excerpt }}</pre>
+                            <button class="btn-copy" (click)="copyExcerpt(f.excerpt)">Копировать</button>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Review status + issue summary (replaces score cards) -->
+            @if (detail.result) {
+              <div class="review-status-block" [class]="reviewStatusClass(detail.result.reviewStatus)">
+                @if (reviewStatusLabel(detail.result.reviewStatus)) {
+                  <div class="review-status-label">{{ reviewStatusLabel(detail.result.reviewStatus) }}</div>
+                }
+                <div class="review-counts-row">
+                  @if ((detail.result.issuesHigh ?? 0) > 0) {
+                    <span class="count-pill high"><span class="count-val">{{ detail.result.issuesHigh }}</span> Критичные замечания</span>
+                  }
+                  @if ((detail.result.issuesMedium ?? 0) > 0) {
+                    <span class="count-pill medium"><span class="count-val">{{ detail.result.issuesMedium }}</span> Нужно исправить</span>
+                  }
+                  @if ((detail.result.issuesLow ?? 0) > 0) {
+                    <span class="count-pill low"><span class="count-val">{{ detail.result.issuesLow }}</span> Замечания</span>
+                  }
+                  @if ((detail.result.recommendationsTotal ?? 0) > 0) {
+                    <span class="count-pill recs"><span class="count-val">{{ detail.result.recommendationsTotal }}</span> Рекомендации</span>
+                  }
+                </div>
+                @if (detail.result.criteriaMet != null || detail.result.criteriaMissing != null) {
+                  <div class="criteria-summary-row">
+                    <span class="criteria-label">Критерии задания:</span>
+                    @if ((detail.result.criteriaMet ?? 0) > 0) {
+                      <span class="crit-pill met">{{ detail.result.criteriaMet }} выполнено</span>
+                    }
+                    @if ((detail.result.criteriaPartial ?? 0) > 0) {
+                      <span class="crit-pill partial">{{ detail.result.criteriaPartial }} частично</span>
+                    }
+                    @if ((detail.result.criteriaMissing ?? 0) > 0) {
+                      <span class="crit-pill missing">{{ detail.result.criteriaMissing }} не выполнено</span>
+                    }
+                    @if ((detail.result.criteriaUnknown ?? 0) > 0) {
+                      <span class="crit-pill unknown">{{ detail.result.criteriaUnknown }} неизвестно</span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Overall summary -->
+            <div class="summary-card">
+              <p class="summary-text">{{ r.student_view.overall_summary }}</p>
+            </div>
+
+            <!-- Strengths -->
+            @if (r.student_view.strengths?.length) {
+              <div class="strengths-card">
+                <div class="strengths-title">Что сделано хорошо</div>
+                <ul class="strengths-list">
+                  @for (s of r.student_view.strengths; track $index) {
+                    <li>{{ s }}</li>
+                  }
+                </ul>
+              </div>
+            }
+
+            <!-- Priority actions -->
+            @if (r.student_view.priority_actions.length) {
+              <section class="result-section">
+                <div class="section-header">
+                  <span class="section-badge actions">Приоритетные действия</span>
+                  <span class="issue-count">{{ r.student_view.priority_actions.length }}</span>
+                </div>
+                @for (action of r.student_view.priority_actions; track action.action_id) {
+                  <div class="action-card">
+                    <div class="action-header">
+                      <span class="action-id">{{ action.action_id }}</span>
+                      <span class="action-title">{{ action.title }}</span>
+                      <span class="effort-badge" [class]="action.effort.toLowerCase()">{{ effortLabels[action.effort] }}</span>
+                    </div>
+                    <p class="action-why">{{ action.why_it_matters }}</p>
+                    @if (action.how_to_fix.length) {
+                      <ol class="steps-list">
+                        @for (step of action.how_to_fix; track $index) { <li>{{ step }}</li> }
+                      </ol>
+                    }
+                    @if (action.expected_result) { <p class="action-result">✓ {{ action.expected_result }}</p> }
+                  </div>
+                }
+              </section>
+            }
+
+            <!-- Issue items grouped by severity -->
+            @if (r.review.issue_items.length) {
+              <section class="result-section">
+                <div class="section-header">
+                  <span class="section-badge issues">Замечания</span>
+                  <span class="issue-count">{{ r.review.issue_items.length }}</span>
+                </div>
+
+                @for (group of [
+                  { key: 'high',   label: 'Критичные',         items: issuesByGroupSeverity(r.review.issue_items, detail.component).high },
+                  { key: 'medium', label: 'Нужно исправить',    items: issuesByGroupSeverity(r.review.issue_items, detail.component).medium },
+                  { key: 'low',    label: 'Замечания',          items: issuesByGroupSeverity(r.review.issue_items, detail.component).low }
+                ]; track group.key) {
+                  @if (group.items.length) {
+                    <div class="issue-group-label {{ group.key }}">{{ group.label }}</div>
+                    @for (issue of group.items; track issue.issue_id) {
+                      <div class="issue-card-v2 sev-{{ issue.severity }}">
+                        <div class="ic-head">
+                          <span class="sev-pill sev-{{ issue.severity }}">
+                            <span class="sev-dot"></span>{{ severityLabel(issue.severity) }}
+                          </span>
+                          <span class="ic-id-mono">{{ issue.issue_id }}</span>
+                          @if (issue.category) {
+                            <span class="ic-cat">{{ issue.category }}</span>
+                          }
+                        </div>
+                        <h4 class="ic-title">{{ issue.title }}</h4>
+                        @if (issue.explanation) {
+                          <p class="ic-explanation">{{ issue.explanation }}</p>
+                        }
+
+                        @if (firstQuote(issue) || issue.recommendation) {
+                          <div class="compare-table">
+                            <div class="compare-head compare-head-now">− Сейчас</div>
+                            <div class="compare-head compare-head-need">+ Что нужно</div>
+                            <div class="compare-cell compare-cell-now">
+                              @if (firstQuote(issue); as q) {
+                                <pre class="compare-code">{{ q }}</pre>
+                              } @else {
+                                <span class="compare-empty">Фрагмент не указан</span>
+                              }
+                            </div>
+                            <div class="compare-cell compare-cell-need">
+                              @if (issue.recommendation) {
+                                <span class="compare-text">{{ issue.recommendation }}</span>
+                              } @else {
+                                <span class="compare-empty">Рекомендация не указана</span>
+                              }
+                            </div>
+                          </div>
+                        }
+
+                        @if (firstEvidence(issue); as ev) {
+                          @if (hasIssueLocation(issue)) {
+                            <div class="loc-footer">
+                              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                              </svg>
+                              <span>{{ evidenceLabel(ev) }}</span>
+                            </div>
+                          }
+                        }
+                      </div>
+                    }
+                  }
+                }
+              </section>
+            }
+
+            <!-- Criterion results -->
+            @if (r.review.criterion_results.length) {
+              <section class="result-section">
+                <div class="section-header">
+                  <span class="section-badge criteria">Критерии задания</span>
+                  <span class="issue-count">{{ r.review.criterion_results.length }}</span>
+                </div>
+                @for (cr of r.review.criterion_results; track cr.criterion_id) {
+                  @if (cr.student_visible !== false) {
+                    <div class="criterion-card-v2 status-{{ cr.status }}">
+                      <div class="ic-head">
+                        <span class="status-pill status-{{ cr.status }}">
+                          <span class="status-glyph">{{ criterionGlyph(cr.status) }}</span>
+                          {{ criterionStatusLabels[cr.status] ?? cr.status }}
+                        </span>
+                      </div>
+
+                      <h4 class="ic-title">{{ criterionTitleOrFallback(cr) }}</h4>
+
+                      <div class="status-note status-note-{{ cr.status }}">
+                        <div class="status-note-label">{{ criterionNoteLabel(cr.status) }}</div>
+                        <p class="status-note-text">
+                          {{ cr.notes?.trim() || criterionNoteFallback(cr.status) }}
+                        </p>
+                      </div>
+
+                      @if (hasAnyEvidenceContent(cr)) {
+                        <div class="evidence-stack">
+                          @for (ev of cr.evidence; track $index) {
+                            @if (ev.quote) {
+                              <div class="diff-block">
+                                @if (evidenceHasLocation(ev)) {
+                                  <div class="diff-block-header">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                    </svg>
+                                    <span>{{ evidenceLabel(ev) }}</span>
+                                  </div>
+                                }
+                                <pre class="evidence-code-block">{{ ev.quote }}</pre>
+                              </div>
+                            } @else if (evidenceHasLocation(ev)) {
+                              <div class="loc-footer">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                </svg>
+                                <span>{{ evidenceLabel(ev) }}</span>
+                              </div>
+                            }
+                          }
+                        </div>
+                      }
+
+                      @if (cr.criterion_id) {
+                        <div class="criterion-id-foot">id: {{ cr.criterion_id }}</div>
+                      }
+                    </div>
+                  }
+                }
+              </section>
+            }
+
+            <!-- Report feedback: show only for Report/legacy combined -->
+            @if (showReportSection() && r.student_view.report_feedback.recommendations.length) {
+              <section class="result-section">
+                <div class="section-header">
+                  <span class="section-badge report">Отчёт</span>
+                  <span class="issue-count">{{ r.student_view.report_feedback.recommendations.length }} рекоменд.</span>
+                </div>
+                @if (r.student_view.report_feedback.summary) {
+                  <p class="section-summary">{{ r.student_view.report_feedback.summary }}</p>
+                }
+                @for (rec of r.student_view.report_feedback.recommendations; track rec.rec_id) {
+                  <div class="rec-card-v2">
+                    <div class="ic-head">
+                      <span class="sev-pill sev-{{ rec.priority }}">
+                        <span class="sev-dot"></span>{{ severityLabel(rec.priority) }}
+                      </span>
+                      <span class="ic-id-mono">{{ rec.rec_id }}</span>
+                    </div>
+                    <h4 class="ic-title">{{ rec.title }}</h4>
+                    @if (rec.what_to_change) {
+                      <p class="ic-explanation">{{ rec.what_to_change }}</p>
+                    }
+                    @if (rec.example_good) {
+                      <div class="example-block example-good">
+                        <div class="example-block-header">+ Что нужно</div>
+                        <div class="example-block-body">{{ rec.example_good }}</div>
+                      </div>
+                    }
+                    @if (reportRecLocation(rec)) {
+                      <div class="loc-footer">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                        </svg>
+                        <span>{{ reportRecLocation(rec) }}</span>
+                      </div>
+                    }
+                  </div>
+                }
+              </section>
+            }
+
+            <!-- Code feedback: show only for Code/legacy combined -->
+            @if (showCodeSection() && r.student_view.code_feedback.recommendations.length) {
+              <section class="result-section">
+                <div class="section-header">
+                  <span class="section-badge code">Код</span>
+                  <span class="issue-count">{{ r.student_view.code_feedback.recommendations.length }} рекоменд.</span>
+                </div>
+                @if (r.student_view.code_feedback.summary) {
+                  <p class="section-summary">{{ r.student_view.code_feedback.summary }}</p>
+                }
+                @for (rec of r.student_view.code_feedback.recommendations; track rec.rec_id) {
+                  <div class="rec-card-v2">
+                    <div class="ic-head">
+                      <span class="sev-pill sev-{{ rec.priority }}">
+                        <span class="sev-dot"></span>{{ severityLabel(rec.priority) }}
+                      </span>
+                      <span class="ic-id-mono">{{ rec.rec_id }}</span>
+                    </div>
+                    <h4 class="ic-title">{{ rec.title }}</h4>
+                    @if (rec.what_to_change) {
+                      <p class="ic-explanation">{{ rec.what_to_change }}</p>
+                    }
+                    @if (rec.steps.length) {
+                      <ol class="steps-list">
+                        @for (step of rec.steps; track $index) { <li>{{ step }}</li> }
+                      </ol>
+                    }
+                    @if (hasCodeDiff(rec)) {
+                      <div class="diff-block">
+                        @if (codeRecLocation(rec)) {
+                          <div class="diff-block-header">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            <span>{{ codeRecLocation(rec) }}</span>
+                          </div>
+                        }
+                        <div class="diff-block-body">
+                          @for (line of diffLines(rec); track $index) {
+                            <div class="diff-row" [class.diff-add]="line.sign === '+'" [class.diff-del]="line.sign === '-'">
+                              <span class="diff-num">{{ line.num }}</span>
+                              <span class="diff-sign">{{ line.sign }}</span>
+                              <code class="diff-text">{{ line.text }}</code>
+                            </div>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              </section>
+            }
+
+          </div>
+        }
+      }
+    }
+  }
+
+</div>

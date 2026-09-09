@@ -1,0 +1,688 @@
+<div class="teacher-analytics-page">
+
+  <!-- Loading groups -->
+  <div class="state-loading" *ngIf="loadingGroups()">
+    <div class="spinner"></div>
+    <span>Загрузка списка групп…</span>
+  </div>
+
+  <!-- Error groups -->
+  <div class="state-error" *ngIf="!loadingGroups() && errorGroups()">
+    <span>{{ errorGroups() }}</span>
+  </div>
+
+  <ng-container *ngIf="!loadingGroups() && !errorGroups()">
+
+    <!-- Empty state: no groups -->
+    <div class="state-empty" *ngIf="groups().length === 0">
+      <p>Вам пока не назначены группы</p>
+      <span>Когда администратор назначит группы — здесь появится аналитика</span>
+    </div>
+
+    <ng-container *ngIf="groups().length > 0">
+
+      <div class="page-header">
+        <h1>Аналитика преподавателя</h1>
+        <span class="subtitle">Что сдано, что требует внимания, кто в зоне риска</span>
+      </div>
+
+      <!-- ── Filters ───────────────────────────────────────────────────── -->
+      <section class="filters-bar">
+
+        <div class="filter">
+          <label>Группа</label>
+          <select [ngModel]="selectedGroupId()" (ngModelChange)="onGroupSelect($event)">
+            <option [ngValue]="null" disabled>Выберите группу</option>
+            <option *ngFor="let g of groups()" [ngValue]="g.groupId">
+              {{ g.streamCode }} · {{ g.groupCode }} ({{ g.studentsCount }})
+            </option>
+          </select>
+        </div>
+
+        <div class="filter">
+          <label>Студент</label>
+          <select
+            [ngModel]="selectedStudentId()"
+            (ngModelChange)="onStudentFilterChange($event)"
+            [disabled]="selectedGroupId() == null || students().length === 0">
+            <option [ngValue]="null">Вся группа</option>
+            <option *ngFor="let s of students()" [ngValue]="s.studentId">{{ s.fullName }}</option>
+          </select>
+        </div>
+
+        <div class="filter">
+          <label>Лабораторная</label>
+          <select [ngModel]="selectedLabId()" (ngModelChange)="onLabSelect($event)" [disabled]="selectedGroupId() == null">
+            <option [ngValue]="null">Все лабораторные</option>
+            <option *ngFor="let l of labs()" [ngValue]="l.id">ЛР{{ l.number }}: {{ l.title }}</option>
+          </select>
+        </div>
+
+      </section>
+
+      <!-- ── Loading analytics ─────────────────────────────────────────── -->
+      <div class="state-loading" *ngIf="loadingAnalytics()">
+        <div class="spinner"></div>
+        <span>Загрузка аналитики…</span>
+      </div>
+
+      <!-- Error -->
+      <div class="state-error" *ngIf="!loadingAnalytics() && errorAnalytics()">
+        <span>{{ errorAnalytics() }}</span>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════════ -->
+      <!--  GROUP VIEW                                                     -->
+      <!-- ═══════════════════════════════════════════════════════════════ -->
+      <ng-container *ngIf="!loadingAnalytics() && !errorAnalytics() && viewMode() === 'group' && groupAnalytics() as g">
+
+        <div class="state-empty" *ngIf="g.summary.studentsCount === 0">
+          <p>В группе нет студентов</p>
+        </div>
+
+        <ng-container *ngIf="g.summary.studentsCount > 0">
+
+          <!-- Summary cards -->
+          <section class="summary-cards">
+            <div class="card card-blue">
+              <div class="card-value">{{ g.summary.activeStudentsCount }}<span class="card-suffix">/{{ g.summary.studentsCount }}</span></div>
+              <div class="card-label">Активных студентов</div>
+            </div>
+            <div class="card card-green">
+              <div class="card-value">{{ g.summary.componentsCompleted }}</div>
+              <div class="card-label">Компонентов проверено</div>
+            </div>
+            <div class="card">
+              <div class="card-value">{{ g.summary.labsCovered }}<span class="card-suffix">/{{ g.summary.assignedLabsCount }}</span></div>
+              <div class="card-label">ЛР начато</div>
+            </div>
+            <div class="card">
+              <div class="card-value">{{ pct(g.summary.completionRate) }}</div>
+              <div class="card-label">Полное закрытие</div>
+            </div>
+            <div class="card card-red" [class.muted]="g.summary.studentsWithCriticalStatus === 0">
+              <div class="card-value">{{ g.summary.studentsWithCriticalStatus }}</div>
+              <div class="card-label">В зоне риска</div>
+            </div>
+            <div class="card card-amber" [class.muted]="g.summary.studentsNeedingAttention === 0">
+              <div class="card-value">{{ g.summary.studentsNeedingAttention }}</div>
+              <div class="card-label">Требуют внимания</div>
+            </div>
+            <div class="card" [ngClass]="trendClass(g.summary.trendLabel)">
+              <div class="card-value">{{ trendIcon(g.summary.trendLabel) }} {{ trendLabelText(g.summary.trendLabel) }}</div>
+              <div class="card-label">Тренд</div>
+            </div>
+          </section>
+
+          <!-- Per-lab matrix -->
+          <section class="chart-section" *ngIf="g.labs.length > 0">
+            <h2 class="section-title">Матрица по лабораторным</h2>
+            <div class="chart-card">
+              <table class="labs-table">
+                <thead>
+                  <tr>
+                    <th>ЛР</th>
+                    <th>Название</th>
+                    <th>Дедлайн</th>
+                    <th>Код</th>
+                    <th>Отчёт</th>
+                    <th>Полное закрытие</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let lab of g.labs">
+                    <td class="lab-num">{{ lab.labNumber }}</td>
+                    <td class="lab-title">{{ lab.labTitle }}</td>
+                    <td class="date-cell">{{ formatDate(lab.deadlineUtc) }}</td>
+                    <td>
+                      <ng-container *ngIf="getGroupComponent(lab, 'Code') as c">
+                        <ng-container *ngIf="c.enabled; else dashCellG">
+                          <div class="comp-cell">
+                            <span class="comp-attempts">{{ c.completedCount }}/{{ g.summary.studentsCount }} сдали</span>
+                            <span class="issues-line">
+                              <span class="issue-pill processing" *ngIf="c.processingCount > 0">⏳ {{ c.processingCount }}</span>
+                              <span class="issue-pill failed" *ngIf="c.failedCount > 0">⚠ {{ c.failedCount }}</span>
+                              <span class="issue-pill high" *ngIf="c.criticalCount > 0">{{ c.criticalCount }} критич</span>
+                              <span class="issue-pill medium" *ngIf="c.needsAttentionCount > 0">{{ c.needsAttentionCount }} вним</span>
+                            </span>
+                          </div>
+                        </ng-container>
+                      </ng-container>
+                    </td>
+                    <td>
+                      <ng-container *ngIf="getGroupComponent(lab, 'Report') as c">
+                        <ng-container *ngIf="c.enabled; else dashCellG">
+                          <div class="comp-cell">
+                            <span class="comp-attempts">{{ c.completedCount }}/{{ g.summary.studentsCount }} сдали</span>
+                            <span class="issues-line">
+                              <span class="issue-pill processing" *ngIf="c.processingCount > 0">⏳ {{ c.processingCount }}</span>
+                              <span class="issue-pill failed" *ngIf="c.failedCount > 0">⚠ {{ c.failedCount }}</span>
+                              <span class="issue-pill high" *ngIf="c.criticalCount > 0">{{ c.criticalCount }} критич</span>
+                              <span class="issue-pill medium" *ngIf="c.needsAttentionCount > 0">{{ c.needsAttentionCount }} вним</span>
+                            </span>
+                          </div>
+                        </ng-container>
+                      </ng-container>
+                    </td>
+                    <td>
+                      <span class="lab-status" [ngClass]="lab.completionRate >= 0.8 ? 'ls-completed' : lab.completionRate >= 0.4 ? 'ls-in_progress' : 'ls-not_started'">
+                        {{ pct(lab.completionRate) }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <ng-template #dashCellG><span class="muted">не требуется</span></ng-template>
+          </section>
+
+          <!-- Issues bar chart -->
+          <section class="chart-section" *ngIf="getGroupIssueBars(g.labs).length > 0">
+            <h2 class="section-title">Среднее число замечаний по лабораторным</h2>
+            <div class="chart-card issues-chart">
+              <div class="issue-bars">
+                <div class="issue-col" *ngFor="let bar of getGroupIssueBars(g.labs)">
+                  <div class="issue-stack">
+                    <div class="issue-seg seg-high"   [style.height.%]="bar.highPct"></div>
+                    <div class="issue-seg seg-medium" [style.height.%]="bar.mediumPct"></div>
+                    <div class="issue-seg seg-low"    [style.height.%]="bar.lowPct"></div>
+                  </div>
+                  <span class="issue-x-label">ЛР{{ bar.labNumber }}</span>
+                  <span class="issue-total">{{ bar.total }}</span>
+                </div>
+              </div>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-dot dot-high"></span>Критичные</span>
+                <span class="legend-item"><span class="legend-dot dot-medium"></span>Средние</span>
+                <span class="legend-item"><span class="legend-dot dot-low"></span>Низкие</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Students table -->
+          <section class="chart-section" *ngIf="g.students.length > 0">
+            <h2 class="section-title">Студенты группы</h2>
+            <div class="chart-card">
+              <table class="students-table">
+                <thead>
+                  <tr>
+                    <th>Студент</th>
+                    <th>Начато</th>
+                    <th>Сдано</th>
+                    <th>Компоненты</th>
+                    <th>Критич</th>
+                    <th>Не закр. крит.</th>
+                    <th>Попыток</th>
+                    <th>Активность</th>
+                    <th>Тренд</th>
+                    <th>Риск</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let s of g.students" (click)="onStudentRowClick(s.studentId)" class="clickable">
+                    <td class="student-name">{{ s.fullName }}</td>
+                    <td>{{ s.labsStarted }}</td>
+                    <td>{{ s.labsCompleted }}</td>
+                    <td>{{ s.componentsCompleted }}</td>
+                    <td>{{ s.highIssuesTotal }}</td>
+                    <td>{{ s.missingCriteriaTotal }}</td>
+                    <td>{{ s.attemptsTotal }}</td>
+                    <td class="date-cell">{{ formatDate(s.lastActivityUtc) }}</td>
+                    <td><span [ngClass]="trendClass(s.trendLabel)">{{ trendIcon(s.trendLabel) }} {{ trendLabelText(s.trendLabel) }}</span></td>
+                    <td><span class="risk-pill" [ngClass]="riskClass(s.riskLevel)">{{ riskLabel(s.riskLevel) }}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Top missing criteria -->
+          <section class="insights-section" *ngIf="g.insights.topMissingCriteria.length > 0">
+            <h2 class="section-title">Чаще всего не закрытые критерии</h2>
+            <div class="chart-card">
+              <table class="labs-table">
+                <thead>
+                  <tr>
+                    <th>Критерий</th>
+                    <th>Компонент</th>
+                    <th>Не выполнен</th>
+                    <th>Частично</th>
+                    <th>Студентов затронуто</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let c of g.insights.topMissingCriteria">
+                    <td><span class="crit-title">{{ c.title || c.criterionId }}</span></td>
+                    <td>{{ componentLabel(c.component) }}</td>
+                    <td><span class="crit-pill missing">{{ c.missingCount }}</span></td>
+                    <td><span class="crit-pill partial">{{ c.partialCount }}</span></td>
+                    <td>{{ c.affectedStudentsCount }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Suspicious fragments aggregate -->
+          <section class="insights-section" *ngIf="g.insights.studentsWithSuspiciousFragments > 0">
+            <h2 class="section-title">Подозрительные фрагменты</h2>
+            <div class="chart-card">
+              <p class="frag-summary">
+                Студентов: <strong>{{ g.insights.studentsWithSuspiciousFragments }}</strong> ·
+                <span class="rs-badge rs-crit">Высокая: {{ g.insights.suspiciousFragmentsHigh }}</span>
+                <span class="rs-badge rs-attn">Средняя: {{ g.insights.suspiciousFragmentsMedium }}</span>
+              </p>
+              <table class="labs-table" *ngIf="g.insights.suspiciousFragmentsTopStudents.length > 0">
+                <thead>
+                  <tr>
+                    <th>Студент</th>
+                    <th>Всего</th>
+                    <th>Высокая</th>
+                    <th>Средняя</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let s of g.insights.suspiciousFragmentsTopStudents" (click)="onStudentRowClick(s.studentId)" class="clickable">
+                    <td>{{ s.fullName }}</td>
+                    <td>{{ s.fragmentsTotal }}</td>
+                    <td><span class="crit-pill missing">{{ s.fragmentsHigh }}</span></td>
+                    <td><span class="crit-pill partial">{{ s.fragmentsMedium }}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Group weak topics -->
+          <section class="insights-section" *ngIf="g.groupWeakTopics && g.groupWeakTopics.length > 0">
+            <h2 class="section-title">Темы, которые хромают у группы</h2>
+            <div class="weak-topics-grid">
+              <div class="weak-topic-card" *ngFor="let t of g.groupWeakTopics">
+                <div class="wt-header">
+                  <div class="wt-title-row">
+                    <span class="wt-label">{{ t.topicLabel }}</span>
+                    <span class="wt-trend-badge"
+                      [class.wt-persistent]="t.trendLabel === 'persistent'"
+                      [class.wt-improving]="t.trendLabel === 'improving'"
+                      [class.wt-new]="t.trendLabel === 'partial'">
+                      {{ t.trendLabel === 'persistent' ? 'Не улучшается' : t.trendLabel === 'improving' ? 'Улучшается' : 'Частично' }}
+                    </span>
+                  </div>
+                  <div class="wt-score-bar-wrap">
+                    <div class="wt-score-bar" [style.width.%]="t.groupImpactScore * 100"></div>
+                  </div>
+                </div>
+                <p class="wt-explainability">{{ t.explainability }}</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Reteach recommendations -->
+          <section class="insights-section" *ngIf="g.reteachRecommendations && g.reteachRecommendations.length > 0">
+            <h2 class="section-title">Что повторить на занятии</h2>
+            <div class="reteach-list">
+              <div class="reteach-card" *ngFor="let r of g.reteachRecommendations">
+                <div class="reteach-header">
+                  <span class="reteach-topic">{{ r.topicLabel }}</span>
+                  <span class="risk-pill" [ngClass]="r.priority === 'high' ? 'risk-high' : r.priority === 'medium' ? 'risk-medium' : 'risk-low'">
+                    {{ r.priority === 'high' ? 'Высокий' : r.priority === 'medium' ? 'Средний' : 'Низкий' }}
+                  </span>
+                </div>
+                <p class="reteach-why">{{ r.why }}</p>
+                <span class="reteach-students" *ngIf="r.studentsAtRiskIds.length > 0">
+                  <span class="reteach-students-label">Студенты:</span> {{ r.studentsAtRiskIds.length }}
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Deadline section (when labId selected) -->
+          <ng-container *ngIf="g.selectedLab && g.deadlineSummary">
+            <section class="chart-section">
+              <h2 class="section-title">Дедлайн: ЛР{{ g.selectedLab.labNumber }} — {{ g.selectedLab.labTitle }}</h2>
+              <div class="chart-card">
+                <div class="deadline-summary-grid">
+                  <div class="dl-stat"><span class="dl-num">{{ g.deadlineSummary.totalStudents }}</span><span class="dl-lbl">Всего</span></div>
+                  <div class="dl-stat"><span class="dl-num">{{ g.deadlineSummary.submittedCount }}</span><span class="dl-lbl">Полностью сдали</span></div>
+                  <div class="dl-stat"><span class="dl-num">{{ g.deadlineSummary.partiallySubmittedCount }}</span><span class="dl-lbl">Частично</span></div>
+                  <div class="dl-stat"><span class="dl-num">{{ g.deadlineSummary.notSubmittedCount }}</span><span class="dl-lbl">Не сдали</span></div>
+                  <div class="dl-stat"><span class="dl-num">{{ g.deadlineSummary.submittedOnTimeCount }}</span><span class="dl-lbl">Вовремя</span></div>
+                  <div class="dl-stat"><span class="dl-num">{{ g.deadlineSummary.submittedLateCount }}</span><span class="dl-lbl">С опозданием</span></div>
+                  <div class="dl-stat"><span class="dl-num">{{ pct(g.deadlineSummary.submissionRate) }}</span><span class="dl-lbl">Сдали</span></div>
+                  <div class="dl-stat"><span class="dl-num">{{ pct(g.deadlineSummary.onTimeRate) }}</span><span class="dl-lbl">Вовремя</span></div>
+                  <div class="dl-stat" *ngIf="g.deadlineSummary.averageDelayDays != null"><span class="dl-num">{{ g.deadlineSummary.averageDelayDays }}</span><span class="dl-lbl">Ср. задержка (дни)</span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="chart-section" *ngIf="g.deadlineStudents && g.deadlineStudents.length > 0">
+              <h2 class="section-title">Студенты по дедлайну</h2>
+              <div class="chart-card">
+                <table class="labs-table">
+                  <thead>
+                    <tr>
+                      <th>Студент</th>
+                      <th>Статус</th>
+                      <th>Код</th>
+                      <th>Отчёт</th>
+                      <th>Попыток</th>
+                      <th>Последняя сдача</th>
+                      <th>Опоздание</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let r of g.deadlineStudents" (click)="onStudentRowClick(r.studentId)" class="clickable">
+                      <td>{{ r.fullName }}</td>
+                      <td><span class="dl-status" [ngClass]="deadlineStatusClass(r.submissionStatus)">{{ deadlineStatusLabel(r.submissionStatus) }}</span></td>
+                      <td><span *ngIf="r.codeEnabled" class="rs-badge" [ngClass]="r.codeStatus === 'completed' ? 'rs-ok' : 'rs-none'">{{ submissionStateLabel(r.codeStatus) }}</span><span *ngIf="!r.codeEnabled" class="muted">—</span></td>
+                      <td><span *ngIf="r.reportEnabled" class="rs-badge" [ngClass]="r.reportStatus === 'completed' ? 'rs-ok' : 'rs-none'">{{ submissionStateLabel(r.reportStatus) }}</span><span *ngIf="!r.reportEnabled" class="muted">—</span></td>
+                      <td>{{ r.attemptCount }}</td>
+                      <td class="date-cell">{{ formatDate(r.lastSubmittedAtUtc) }}</td>
+                      <td>{{ r.delayDays > 0 ? r.delayDays + ' дн (' + r.delayWeeks + ' нед)' : '—' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </ng-container>
+
+        </ng-container>
+      </ng-container>
+
+      <!-- ═══════════════════════════════════════════════════════════════ -->
+      <!--  STUDENT VIEW                                                   -->
+      <!-- ═══════════════════════════════════════════════════════════════ -->
+      <ng-container *ngIf="!loadingAnalytics() && !errorAnalytics() && viewMode() === 'student' && studentAnalytics() as st">
+
+        <div class="page-header header-with-back">
+          <button type="button" class="back-btn" (click)="onBackToGroup()">← К группе</button>
+          <div>
+            <h1>{{ st.student.fullName }}</h1>
+            <span class="subtitle">Группа {{ st.student.groupCode }}</span>
+          </div>
+        </div>
+
+        <!-- Summary -->
+        <section class="summary-cards">
+          <div class="card card-blue">
+            <div class="card-value">{{ st.summary.labsCompleted }}<span class="card-suffix">/{{ st.summary.labsStarted || st.labs.length }}</span></div>
+            <div class="card-label">Сдано / начато</div>
+          </div>
+          <div class="card card-green">
+            <div class="card-value">{{ st.summary.componentsCompleted }}</div>
+            <div class="card-label">Компонентов</div>
+          </div>
+          <div class="card card-red" [class.muted]="st.summary.highIssuesTotal === 0">
+            <div class="card-value">{{ st.summary.highIssuesTotal }}</div>
+            <div class="card-label">Критич. замечаний</div>
+          </div>
+          <div class="card card-amber" [class.muted]="st.summary.missingCriteriaTotal === 0">
+            <div class="card-value">{{ st.summary.missingCriteriaTotal }}</div>
+            <div class="card-label">Не выполн. критериев</div>
+          </div>
+          <div class="card">
+            <div class="card-value">{{ st.summary.attemptsTotal }}</div>
+            <div class="card-label">Попыток всего</div>
+          </div>
+          <div class="card" [ngClass]="trendClass(st.summary.trendLabel)">
+            <div class="card-value">{{ trendIcon(st.summary.trendLabel) }} {{ trendLabelText(st.summary.trendLabel) }}</div>
+            <div class="card-label">Тренд</div>
+          </div>
+          <div class="card">
+            <div class="card-value"><span class="risk-pill" [ngClass]="riskClass(st.summary.riskLevel)">{{ riskLabel(st.summary.riskLevel) }}</span></div>
+            <div class="card-label">Риск</div>
+          </div>
+        </section>
+
+        <!-- Comparison vs group -->
+        <section class="chart-section">
+          <h2 class="section-title">Сравнение со средним по группе</h2>
+          <div class="chart-card">
+            <table class="comparison-table">
+              <thead>
+                <tr>
+                  <th>Показатель</th>
+                  <th>Студент</th>
+                  <th>Группа</th>
+                  <th>Δ</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Доля сданных ЛР</td>
+                  <td>{{ pct(st.comparison.completionRate.student) }}</td>
+                  <td>{{ pct(st.comparison.completionRate.groupAverage) }}</td>
+                  <td><span [ngClass]="deltaClass(st.comparison.completionRate.delta)">{{ st.comparison.completionRate.delta > 0 ? '+' : '' }}{{ pct(st.comparison.completionRate.delta) }}</span></td>
+                </tr>
+                <tr>
+                  <td>Критичных замечаний на компонент</td>
+                  <td>{{ st.comparison.highIssuesPerCompletedComponent.student }}</td>
+                  <td>{{ st.comparison.highIssuesPerCompletedComponent.groupAverage }}</td>
+                  <td><span [ngClass]="deltaClassInverse(st.comparison.highIssuesPerCompletedComponent.delta)">{{ st.comparison.highIssuesPerCompletedComponent.delta > 0 ? '+' : '' }}{{ st.comparison.highIssuesPerCompletedComponent.delta }}</span></td>
+                </tr>
+                <tr>
+                  <td>Средних замечаний на компонент</td>
+                  <td>{{ st.comparison.mediumIssuesPerCompletedComponent.student }}</td>
+                  <td>{{ st.comparison.mediumIssuesPerCompletedComponent.groupAverage }}</td>
+                  <td><span [ngClass]="deltaClassInverse(st.comparison.mediumIssuesPerCompletedComponent.delta)">{{ st.comparison.mediumIssuesPerCompletedComponent.delta > 0 ? '+' : '' }}{{ st.comparison.mediumIssuesPerCompletedComponent.delta }}</span></td>
+                </tr>
+                <tr>
+                  <td>Не выполненных критериев на компонент</td>
+                  <td>{{ st.comparison.missingCriteriaPerCompletedComponent.student }}</td>
+                  <td>{{ st.comparison.missingCriteriaPerCompletedComponent.groupAverage }}</td>
+                  <td><span [ngClass]="deltaClassInverse(st.comparison.missingCriteriaPerCompletedComponent.delta)">{{ st.comparison.missingCriteriaPerCompletedComponent.delta > 0 ? '+' : '' }}{{ st.comparison.missingCriteriaPerCompletedComponent.delta }}</span></td>
+                </tr>
+                <tr>
+                  <td>Частично выполненных критериев на компонент</td>
+                  <td>{{ st.comparison.partialCriteriaPerCompletedComponent.student }}</td>
+                  <td>{{ st.comparison.partialCriteriaPerCompletedComponent.groupAverage }}</td>
+                  <td><span [ngClass]="deltaClassInverse(st.comparison.partialCriteriaPerCompletedComponent.delta)">{{ st.comparison.partialCriteriaPerCompletedComponent.delta > 0 ? '+' : '' }}{{ st.comparison.partialCriteriaPerCompletedComponent.delta }}</span></td>
+                </tr>
+                <tr>
+                  <td>Попыток на компонент</td>
+                  <td>{{ st.comparison.attemptsPerStartedComponent.student }}</td>
+                  <td>{{ st.comparison.attemptsPerStartedComponent.groupAverage }}</td>
+                  <td><span [ngClass]="deltaClassInverse(st.comparison.attemptsPerStartedComponent.delta)">{{ st.comparison.attemptsPerStartedComponent.delta > 0 ? '+' : '' }}{{ st.comparison.attemptsPerStartedComponent.delta }}</span></td>
+                </tr>
+                <tr>
+                  <td>Доля сданных вовремя</td>
+                  <td>{{ pct(st.comparison.onTimeSubmissionRate.student) }}</td>
+                  <td>{{ pct(st.comparison.onTimeSubmissionRate.groupAverage) }}</td>
+                  <td><span [ngClass]="deltaClass(st.comparison.onTimeSubmissionRate.delta)">{{ st.comparison.onTimeSubmissionRate.delta > 0 ? '+' : '' }}{{ pct(st.comparison.onTimeSubmissionRate.delta) }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Per-lab table for the student -->
+        <section class="chart-section" *ngIf="st.labs.length > 0">
+          <h2 class="section-title">Лабораторные работы</h2>
+          <div class="chart-card">
+            <table class="labs-table">
+              <thead>
+                <tr>
+                  <th>ЛР</th>
+                  <th>Название</th>
+                  <th>Дедлайн</th>
+                  <th>Код</th>
+                  <th>Отчёт</th>
+                  <th>Статус</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let lab of st.labs">
+                  <td class="lab-num">{{ lab.labNumber }}</td>
+                  <td class="lab-title">{{ lab.labTitle }}</td>
+                  <td class="date-cell">{{ formatDate(lab.deadlineUtc) }}</td>
+                  <td>
+                    <ng-container *ngIf="getComponent(lab, 'Code') as c">
+                      <ng-container *ngIf="c.enabled; else dashCellS">
+                        <div class="comp-cell">
+                          <span class="rs-badge" [ngClass]="reviewStatusClass(c.reviewStatus)">{{ reviewStatusLabel(c.reviewStatus) }}</span>
+                          <span class="comp-meta">
+                            <span class="comp-attempts">{{ c.attemptsUsed }}/{{ c.attemptsAllowed }}</span>
+                            <span class="comp-state">{{ submissionStateLabel(c.submissionState) }}</span>
+                          </span>
+                          <span class="issues-line" *ngIf="c.issues.total > 0">
+                            <span class="issue-pill high"   *ngIf="c.issues.high > 0">H {{ c.issues.high }}</span>
+                            <span class="issue-pill medium" *ngIf="c.issues.medium > 0">M {{ c.issues.medium }}</span>
+                            <span class="issue-pill low"    *ngIf="c.issues.low > 0">L {{ c.issues.low }}</span>
+                          </span>
+                        </div>
+                      </ng-container>
+                    </ng-container>
+                  </td>
+                  <td>
+                    <ng-container *ngIf="getComponent(lab, 'Report') as c">
+                      <ng-container *ngIf="c.enabled; else dashCellS">
+                        <div class="comp-cell">
+                          <span class="rs-badge" [ngClass]="reviewStatusClass(c.reviewStatus)">{{ reviewStatusLabel(c.reviewStatus) }}</span>
+                          <span class="comp-meta">
+                            <span class="comp-attempts">{{ c.attemptsUsed }}/{{ c.attemptsAllowed }}</span>
+                            <span class="comp-state">{{ submissionStateLabel(c.submissionState) }}</span>
+                          </span>
+                          <span class="issues-line" *ngIf="c.issues.total > 0">
+                            <span class="issue-pill high"   *ngIf="c.issues.high > 0">H {{ c.issues.high }}</span>
+                            <span class="issue-pill medium" *ngIf="c.issues.medium > 0">M {{ c.issues.medium }}</span>
+                            <span class="issue-pill low"    *ngIf="c.issues.low > 0">L {{ c.issues.low }}</span>
+                          </span>
+                        </div>
+                      </ng-container>
+                    </ng-container>
+                  </td>
+                  <td><span class="lab-status" [ngClass]="'ls-' + lab.labCompletionStatus">{{ labStatusLabel(lab.labCompletionStatus) }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ng-template #dashCellS><span class="muted">не требуется</span></ng-template>
+        </section>
+
+        <!-- Issue bars (student) -->
+        <section class="chart-section" *ngIf="getStudentIssueBars(st.labs).length > 0">
+          <h2 class="section-title">Замечания студента по ЛР</h2>
+          <div class="chart-card issues-chart">
+            <div class="issue-bars">
+              <div class="issue-col" *ngFor="let bar of getStudentIssueBars(st.labs)">
+                <div class="issue-stack">
+                  <div class="issue-seg seg-high"   [style.height.%]="bar.highPct"></div>
+                  <div class="issue-seg seg-medium" [style.height.%]="bar.mediumPct"></div>
+                  <div class="issue-seg seg-low"    [style.height.%]="bar.lowPct"></div>
+                </div>
+                <span class="issue-x-label">ЛР{{ bar.labNumber }}</span>
+                <span class="issue-total">{{ bar.total }}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Suspicious fragments -->
+        <section class="insights-section" *ngIf="st.insights.suspiciousFragments.length > 0">
+          <h2 class="section-title">Подозрительные фрагменты</h2>
+          <div class="susp-list">
+            <div class="susp-card" *ngFor="let f of st.insights.suspiciousFragments">
+              <div class="susp-header">
+                <span class="rs-badge" [ngClass]="f.confidenceLevel === 'high' ? 'rs-crit' : f.confidenceLevel === 'medium' ? 'rs-attn' : 'rs-remarks'">
+                  {{ f.confidenceLevel === 'high' ? 'Высокая уверенность' : f.confidenceLevel === 'medium' ? 'Средняя' : 'Низкая' }}
+                </span>
+                <span class="susp-tag">ЛР{{ f.labNumber }} · {{ componentLabel(f.component) }} · {{ f.category }}</span>
+              </div>
+              <p class="susp-reason">{{ f.reason }}</p>
+              <pre class="susp-excerpt" *ngIf="f.excerpt">{{ f.excerpt }}</pre>
+              <div class="susp-questions" *ngIf="f.teacherQuestions.length > 0">
+                <span class="susp-q-label">Вопросы для устной проверки:</span>
+                <ul>
+                  <li *ngFor="let q of f.teacherQuestions">{{ q }}</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Priority actions -->
+        <section class="insights-section" *ngIf="st.insights.priorityActions.length > 0">
+          <h2 class="section-title">Приоритетные действия для студента</h2>
+          <div class="chart-card">
+            <ul class="actions-list">
+              <li *ngFor="let a of st.insights.priorityActions">
+                <span class="action-tag">ЛР{{ a.labNumber }} · {{ componentLabel(a.component) }}</span>
+                <span class="action-text">{{ a.text }}</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Problem criteria -->
+        <section class="insights-section" *ngIf="st.insights.problemCriteria.length > 0">
+          <h2 class="section-title">Не закрытые критерии</h2>
+          <div class="chart-card">
+            <table class="labs-table">
+              <thead>
+                <tr><th>ЛР</th><th>Компонент</th><th>Критерий</th><th>Статус</th><th>Заметка</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let c of st.insights.problemCriteria">
+                  <td class="lab-num">ЛР{{ c.labNumber }}</td>
+                  <td>{{ componentLabel(c.component) }}</td>
+                  <td><span class="crit-title">{{ c.title || c.criterionId }}</span><span class="crit-required" *ngIf="c.required" title="Обязательный">*</span></td>
+                  <td><span class="crit-pill" [ngClass]="'cs-' + c.status">{{ c.status === 'missing' ? 'Не выполнен' : c.status === 'partial' ? 'Частично' : 'Не определён' }}</span></td>
+                  <td class="muted">{{ c.notes || '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Weak topics -->
+        <section class="insights-section" *ngIf="st.weakTopics && st.weakTopics.length > 0">
+          <h2 class="section-title">Слабые темы</h2>
+          <div class="weak-topics-grid">
+            <div class="weak-topic-card" *ngFor="let t of st.weakTopics">
+              <div class="wt-header">
+                <div class="wt-title-row">
+                  <span class="wt-label">{{ t.topicLabel }}</span>
+                  <span class="wt-trend-badge"
+                    [class.wt-persistent]="t.trendLabel === 'persistent'"
+                    [class.wt-improving]="t.trendLabel === 'improving'"
+                    [class.wt-new]="t.trendLabel === 'new'">
+                    {{ t.trendLabel === 'persistent' ? 'Не улучшается' : t.trendLabel === 'improving' ? 'Улучшается' : 'Новая' }}
+                  </span>
+                </div>
+                <div class="wt-score-bar-wrap">
+                  <div class="wt-score-bar" [style.width.%]="t.weaknessScore * 100"></div>
+                </div>
+              </div>
+              <div class="wt-issues">
+                <span class="issue-pill high" *ngIf="t.highCount > 0">{{ t.highCount }} критич</span>
+                <span class="issue-pill medium" *ngIf="t.mediumCount > 0">{{ t.mediumCount }} ср</span>
+                <span class="issue-pill low" *ngIf="t.lowCount > 0">{{ t.lowCount }} низ</span>
+                <span class="wt-meta">в {{ t.recurrence }} ЛР</span>
+              </div>
+              <p class="wt-explainability">{{ t.explainability }}</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Selected lab deadline detail -->
+        <section class="chart-section" *ngIf="st.selectedLab && st.selectedLabSubmission as ls">
+          <h2 class="section-title">Дедлайн: ЛР{{ st.selectedLab.labNumber }} — {{ st.selectedLab.labTitle }}</h2>
+          <div class="chart-card">
+            <div class="deadline-summary-grid">
+              <div class="dl-stat"><span class="dl-num">{{ deadlineStatusLabel(ls.submissionStatus) }}</span><span class="dl-lbl">Статус</span></div>
+              <div class="dl-stat" *ngIf="ls.codeEnabled"><span class="dl-num">{{ submissionStateLabel(ls.codeStatus) }}</span><span class="dl-lbl">Код</span></div>
+              <div class="dl-stat" *ngIf="ls.reportEnabled"><span class="dl-num">{{ submissionStateLabel(ls.reportStatus) }}</span><span class="dl-lbl">Отчёт</span></div>
+              <div class="dl-stat"><span class="dl-num">{{ ls.attemptCount }}</span><span class="dl-lbl">Попыток</span></div>
+              <div class="dl-stat"><span class="dl-num">{{ formatDate(ls.lastSubmittedAtUtc) }}</span><span class="dl-lbl">Последняя сдача</span></div>
+              <div class="dl-stat" *ngIf="ls.delayDays > 0"><span class="dl-num">{{ ls.delayDays }} дн ({{ ls.delayWeeks }} нед)</span><span class="dl-lbl">Опоздание</span></div>
+              <div class="dl-stat"><span class="dl-num">{{ formatDate(ls.deadlineUtc) }}</span><span class="dl-lbl">Дедлайн</span></div>
+            </div>
+          </div>
+        </section>
+
+      </ng-container>
+
+    </ng-container>
+  </ng-container>
+
+</div>

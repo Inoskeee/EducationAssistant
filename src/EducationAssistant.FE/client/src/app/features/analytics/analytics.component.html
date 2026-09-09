@@ -1,0 +1,274 @@
+<ea-teacher-analytics *ngIf="isTeacher"></ea-teacher-analytics>
+
+<div class="analytics-page" *ngIf="!isTeacher">
+
+  <!-- Loading -->
+  <div class="state-loading" *ngIf="loading()">
+    <div class="spinner"></div>
+    <span>Загрузка аналитики…</span>
+  </div>
+
+  <!-- Error -->
+  <div class="state-error" *ngIf="!loading() && error()">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+    </svg>
+    <span>{{ error() }}</span>
+  </div>
+
+  <ng-container *ngIf="!loading() && !error() && analytics() as data">
+
+    <!-- Empty state -->
+    <div class="state-empty" *ngIf="data.summary.assignedLabs === 0 && data.summary.componentsCompleted === 0">
+      <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+      </svg>
+      <p>Пока нет данных</p>
+      <span>Сдайте первую лабораторную, чтобы увидеть аналитику</span>
+    </div>
+
+    <ng-container *ngIf="data.summary.assignedLabs > 0 || data.summary.componentsCompleted > 0">
+
+      <!-- Page title -->
+      <div class="page-header">
+        <h1>Моя аналитика</h1>
+        <span class="subtitle">Что уже сдано, что требует внимания и какие темы повторить</span>
+      </div>
+
+      <!-- ── Summary cards ──────────────────────────────────────────────── -->
+      <section class="summary-cards">
+        <div class="card card-blue">
+          <div class="card-value">{{ data.summary.labsCompleted }}<span class="card-suffix">/{{ data.summary.assignedLabs }}</span></div>
+          <div class="card-label">Сдано ЛР</div>
+        </div>
+        <div class="card card-green">
+          <div class="card-value">{{ data.summary.componentsCompleted }}</div>
+          <div class="card-label">Компонентов проверено</div>
+        </div>
+        <div class="card card-red" [class.muted]="data.summary.componentsWithCriticalStatus === 0">
+          <div class="card-value">{{ data.summary.componentsWithCriticalStatus }}</div>
+          <div class="card-label">Критичных проверок</div>
+        </div>
+        <div class="card card-amber" [class.muted]="data.summary.componentsNeedingAttention === 0">
+          <div class="card-value">{{ data.summary.componentsNeedingAttention }}</div>
+          <div class="card-label">Требуют внимания</div>
+        </div>
+        <div class="card" [class.muted]="data.summary.totalHighIssues === 0">
+          <div class="card-value">{{ data.summary.totalHighIssues }}</div>
+          <div class="card-label">Критичных замечаний</div>
+        </div>
+        <div class="card" [class.muted]="data.summary.totalMissingCriteria === 0">
+          <div class="card-value">{{ data.summary.totalMissingCriteria }}</div>
+          <div class="card-label">Невыполненных критериев</div>
+        </div>
+        <div class="card" [ngClass]="trendClass(data.summary.trendLabel)">
+          <div class="card-value">{{ trendIcon(data.summary.trendLabel) }} {{ trendLabel(data.summary.trendLabel) }}</div>
+          <div class="card-label">Тренд</div>
+        </div>
+      </section>
+
+      <!-- ── Labs table ─────────────────────────────────────────────────── -->
+      <section class="chart-section">
+        <h2 class="section-title">Лабораторные работы</h2>
+        <ng-template #dashCell><span class="muted">—</span></ng-template>
+        <ng-template #disabledChip><span class="muted">не требуется</span></ng-template>
+        <div class="chart-card">
+          <table class="labs-table">
+            <thead>
+              <tr>
+                <th>ЛР</th>
+                <th>Название</th>
+                <th>Дедлайн</th>
+                <th>Код</th>
+                <th>Отчёт</th>
+                <th>Статус</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let lab of data.labs">
+                <td class="lab-num">{{ lab.labNumber }}</td>
+                <td class="lab-title">{{ lab.labTitle }}</td>
+                <td class="date-cell">{{ (lab.deadlineUtc | date:'dd.MM.yy') ?? '—' }}</td>
+
+                <td>
+                  <ng-container *ngIf="getComponent(lab, 'Code') as c; else dashCell">
+                    <ng-container *ngIf="c.enabled; else disabledChip">
+                      <div class="comp-cell">
+                        <span class="rs-badge" [ngClass]="reviewStatusClass(c.reviewStatus)">{{ reviewStatusLabel(c.reviewStatus) }}</span>
+                        <span class="comp-meta">
+                          <span class="comp-attempts">{{ c.attemptsUsed }}/{{ c.attemptsAllowed }}</span>
+                          <span class="comp-state">{{ submissionStateLabel(c.submissionState) }}</span>
+                        </span>
+                        <span class="issues-line" *ngIf="c.issues.total > 0">
+                          <span class="issue-pill high"   *ngIf="c.issues.high > 0">H {{ c.issues.high }}</span>
+                          <span class="issue-pill medium" *ngIf="c.issues.medium > 0">M {{ c.issues.medium }}</span>
+                          <span class="issue-pill low"    *ngIf="c.issues.low > 0">L {{ c.issues.low }}</span>
+                        </span>
+                        <span class="criteria-line" *ngIf="criteriaTotal(c.criteria) > 0">
+                          <span class="crit-pill met"     *ngIf="c.criteria.met > 0">✓ {{ c.criteria.met }}</span>
+                          <span class="crit-pill partial" *ngIf="c.criteria.partial > 0">~ {{ c.criteria.partial }}</span>
+                          <span class="crit-pill missing" *ngIf="c.criteria.missing > 0">✗ {{ c.criteria.missing }}</span>
+                        </span>
+                      </div>
+                    </ng-container>
+                  </ng-container>
+                </td>
+
+                <td>
+                  <ng-container *ngIf="getComponent(lab, 'Report') as c; else dashCell">
+                    <ng-container *ngIf="c.enabled; else disabledChip">
+                      <div class="comp-cell">
+                        <span class="rs-badge" [ngClass]="reviewStatusClass(c.reviewStatus)">{{ reviewStatusLabel(c.reviewStatus) }}</span>
+                        <span class="comp-meta">
+                          <span class="comp-attempts">{{ c.attemptsUsed }}/{{ c.attemptsAllowed }}</span>
+                          <span class="comp-state">{{ submissionStateLabel(c.submissionState) }}</span>
+                        </span>
+                        <span class="issues-line" *ngIf="c.issues.total > 0">
+                          <span class="issue-pill high"   *ngIf="c.issues.high > 0">H {{ c.issues.high }}</span>
+                          <span class="issue-pill medium" *ngIf="c.issues.medium > 0">M {{ c.issues.medium }}</span>
+                          <span class="issue-pill low"    *ngIf="c.issues.low > 0">L {{ c.issues.low }}</span>
+                        </span>
+                        <span class="criteria-line" *ngIf="criteriaTotal(c.criteria) > 0">
+                          <span class="crit-pill met"     *ngIf="c.criteria.met > 0">✓ {{ c.criteria.met }}</span>
+                          <span class="crit-pill partial" *ngIf="c.criteria.partial > 0">~ {{ c.criteria.partial }}</span>
+                          <span class="crit-pill missing" *ngIf="c.criteria.missing > 0">✗ {{ c.criteria.missing }}</span>
+                        </span>
+                      </div>
+                    </ng-container>
+                  </ng-container>
+                </td>
+
+                <td>
+                  <span class="lab-status" [ngClass]="'ls-' + lab.labCompletionStatus">
+                    {{ labStatusLabel(lab.labCompletionStatus) }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── Issues stacked bar chart ───────────────────────────────────── -->
+      <section class="chart-section" *ngIf="getIssueBars(data.labs).length > 0">
+        <h2 class="section-title">Нагрузка замечаний по лабораторным</h2>
+        <div class="chart-card issues-chart">
+          <div class="issue-bars">
+            <div class="issue-col" *ngFor="let bar of getIssueBars(data.labs)">
+              <div class="issue-stack">
+                <div class="issue-seg seg-high"   [style.height.%]="bar.highPct"></div>
+                <div class="issue-seg seg-medium" [style.height.%]="bar.mediumPct"></div>
+                <div class="issue-seg seg-low"    [style.height.%]="bar.lowPct"></div>
+              </div>
+              <span class="issue-x-label">ЛР{{ bar.labNumber }}</span>
+              <span class="issue-total">{{ bar.total }}</span>
+            </div>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-dot dot-high"></span>Критичные</span>
+            <span class="legend-item"><span class="legend-dot dot-medium"></span>Средние</span>
+            <span class="legend-item"><span class="legend-dot dot-low"></span>Низкие</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Weak topics ──────────────────────────────────────────────── -->
+      <section class="insights-section" *ngIf="data.weakTopics.length > 0">
+        <h2 class="section-title">Слабые темы</h2>
+        <div class="weak-topics-grid">
+          <div class="weak-topic-card" *ngFor="let t of data.weakTopics">
+            <div class="wt-header">
+              <div class="wt-title-row">
+                <span class="wt-label">{{ t.topicLabel }}</span>
+                <span class="wt-trend-badge"
+                  [class.wt-persistent]="t.trendLabel === 'persistent'"
+                  [class.wt-improving]="t.trendLabel === 'improving'"
+                  [class.wt-new]="t.trendLabel === 'new'">
+                  {{ t.trendLabel === 'persistent' ? 'Не улучшается' : t.trendLabel === 'improving' ? 'Улучшается' : 'Новая' }}
+                </span>
+              </div>
+              <div class="wt-score-bar-wrap">
+                <div class="wt-score-bar" [style.width.%]="t.weaknessScore * 100"></div>
+              </div>
+            </div>
+            <div class="wt-issues">
+              <span class="issue-pill high" *ngIf="t.highCount > 0">{{ t.highCount }} критичных</span>
+              <span class="issue-pill medium" *ngIf="t.mediumCount > 0">{{ t.mediumCount }} средних</span>
+              <span class="issue-pill low" *ngIf="t.lowCount > 0">{{ t.lowCount }} низких</span>
+              <span class="wt-meta">в {{ t.recurrence }} ЛР</span>
+            </div>
+            <p class="wt-explainability">{{ t.explainability }}</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Recommendations ───────────────────────────────────────────── -->
+      <section class="insights-section" *ngIf="data.recommendations.length > 0">
+        <h2 class="section-title">Что сделать к следующей лабораторной</h2>
+        <div class="recommendations-grid">
+          <div class="rec-card" *ngFor="let r of data.recommendations; let i = index">
+            <div class="rec-header">
+              <span class="rec-num">{{ i + 1 }}</span>
+              <span class="rec-topic">{{ r.topicLabel }}</span>
+            </div>
+            <ul class="rec-actions">
+              <li *ngFor="let action of r.actions">{{ action }}</li>
+            </ul>
+            <div class="rec-criteria">
+              <span class="rec-criteria-label">Критерий успеха:</span> {{ r.successCriteria }}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Priority actions ─────────────────────────────────────────── -->
+      <section class="insights-section" *ngIf="data.insights.priorityActions.length > 0">
+        <h2 class="section-title">Приоритетные действия</h2>
+        <div class="chart-card">
+          <ul class="actions-list">
+            <li *ngFor="let a of data.insights.priorityActions">
+              <span class="action-tag">ЛР{{ a.labNumber }} · {{ componentLabel(a.component) }}</span>
+              <span class="action-text">{{ a.text }}</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ── Problem criteria ─────────────────────────────────────────── -->
+      <section class="insights-section" *ngIf="data.insights.problemCriteria.length > 0">
+        <h2 class="section-title">Критерии, которые ещё не закрыты</h2>
+        <div class="chart-card">
+          <table class="labs-table">
+            <thead>
+              <tr>
+                <th>ЛР</th>
+                <th>Компонент</th>
+                <th>Критерий</th>
+                <th>Статус</th>
+                <th>Заметка</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let c of data.insights.problemCriteria">
+                <td class="lab-num">ЛР{{ c.labNumber }}</td>
+                <td>{{ componentLabel(c.component) }}</td>
+                <td>
+                  <span class="crit-title">{{ c.title || c.criterionId }}</span>
+                  <span class="crit-required" *ngIf="c.required" title="Обязательный критерий">*</span>
+                </td>
+                <td>
+                  <span class="crit-pill" [ngClass]="'cs-' + c.status">
+                    {{ c.status === 'missing' ? 'Не выполнен' : c.status === 'partial' ? 'Частично' : 'Не определён' }}
+                  </span>
+                </td>
+                <td class="muted">{{ c.notes || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </ng-container>
+  </ng-container>
+
+</div>

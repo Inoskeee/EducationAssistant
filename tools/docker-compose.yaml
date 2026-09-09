@@ -1,0 +1,24 @@
+# Local development infrastructure only (the API and the Angular dev server run on the host).
+#   docker compose -f tools/docker-compose.yaml up -d
+# For the full containerised stack see ../docker-compose.yml.
+services:
+  postgres:
+    image: postgres:16
+    container_name: educationassistant-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: educationassistant
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

@@ -1,0 +1,462 @@
+.create-page {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 8px 0 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+// ── Header ───────────────────────────────────────────────────────────────────
+
+.create-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.btn-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: none;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #374151;
+  cursor: pointer;
+  transition: background 0.15s;
+  &:hover { background: #f3f4f6; }
+}
+
+.create-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #111827;
+  flex: 1;
+}
+
+.btn-rubric {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #2563eb;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+  &:hover { background: #1d4ed8; }
+}
+
+// ── Form ─────────────────────────────────────────────────────────────────────
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.required {
+  color: #ef4444;
+}
+
+.field-input,
+.field-select {
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #111827;
+  background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  outline: none;
+
+  &:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
+  }
+
+  &.invalid {
+    border-color: #ef4444;
+  }
+}
+
+.field-select {
+  cursor: pointer;
+}
+
+.field-error {
+  font-size: 12px;
+  color: #ef4444;
+}
+
+.field-hint {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.field-hint-inline {
+  font-size: 12px;
+  font-weight: 400;
+  color: #6b7280;
+  margin-left: 4px;
+}
+
+// ── Quill editor ─────────────────────────────────────────────────────────────
+
+.quill-wrap {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+::ng-deep .quill-wrap .ql-toolbar {
+  border: none;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f9fafb;
+}
+
+::ng-deep .quill-wrap .ql-container {
+  border: none;
+  font-size: 14px;
+  font-family: inherit;
+  min-height: 200px;
+}
+
+::ng-deep .quill-wrap .ql-editor {
+  min-height: 200px;
+  padding: 12px 16px;
+
+  &.ql-blank::before {
+    color: #9ca3af;
+    font-style: normal;
+  }
+}
+
+// ── Component toggles ─────────────────────────────────────────────────────────
+
+.component-checks {
+  display: flex;
+  gap: 10px;
+}
+
+.comp-toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 12px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s, background 0.15s;
+
+  input[type="checkbox"] { display: none; }
+
+  &:hover {
+    border-color: #d1d5db;
+    background: #fafafa;
+  }
+}
+
+.comp-toggle-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #f3f4f6;
+  color: #9ca3af;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s;
+}
+
+.comp-toggle-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.comp-toggle-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #374151;
+  transition: color 0.15s;
+}
+
+.comp-toggle-hint {
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.comp-toggle-indicator {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #d1d5db;
+  border-radius: 5px;
+  transition: background 0.15s, border-color 0.15s;
+
+  &::after {
+    content: '';
+    display: none;
+    width: 4px;
+    height: 8px;
+    border: 2px solid white;
+    border-top: none;
+    border-left: none;
+    transform: rotate(45deg) translate(0, -1px);
+  }
+}
+
+// ── Checked states ────────────────────────────────────────────────────────────
+
+.comp-toggle--code:has(input:checked) {
+  border-color: #bfdbfe;
+  background: #f0f7ff;
+
+  .comp-toggle-icon {
+    background: #dbeafe;
+    color: #2563eb;
+  }
+
+  .comp-toggle-name { color: #1d4ed8; }
+
+  .comp-toggle-indicator {
+    background: #2563eb;
+    border-color: #2563eb;
+
+    &::after { display: block; }
+  }
+}
+
+.comp-toggle--report:has(input:checked) {
+  border-color: #ddd6fe;
+  background: #f9f5ff;
+
+  .comp-toggle-icon {
+    background: #ede9fe;
+    color: #7c3aed;
+  }
+
+  .comp-toggle-name { color: #6d28d9; }
+
+  .comp-toggle-indicator {
+    background: #7c3aed;
+    border-color: #7c3aed;
+
+    &::after { display: block; }
+  }
+}
+
+// ── File drop zone ────────────────────────────────────────────────────────────
+
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 20px;
+  border: 2px dashed #d1d5db;
+  border-radius: 10px;
+  background: #fafafa;
+  cursor: pointer;
+  text-align: center;
+  color: #6b7280;
+  font-size: 13px;
+  transition: border-color 0.15s, background 0.15s;
+
+  svg { color: #9ca3af; }
+
+  &:hover {
+    border-color: #6366f1;
+    background: #f5f3ff;
+    .drop-link { color: #4f46e5; }
+  }
+
+  p { margin: 0; }
+}
+
+.drop-link {
+  color: #6366f1;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.drop-hint {
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.file-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: #e5e7eb;
+  font-size: 11px;
+  font-weight: 700;
+  color: #374151;
+  flex-shrink: 0;
+
+  &.pdf { background: #fee2e2; color: #b91c1c; }
+}
+
+.file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.file-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-meta {
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+// ── Alerts ───────────────────────────────────────────────────────────────────
+
+.alert-error {
+  padding: 10px 14px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #b91c1c;
+}
+
+.alert-success {
+  padding: 10px 14px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #15803d;
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+
+.form-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.btn-primary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px;
+  background: #6366f1;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:hover:not(:disabled) { background: #4f46e5; }
+  &:disabled { opacity: 0.6; cursor: not-allowed; }
+}
+
+.btn-secondary {
+  padding: 10px 20px;
+  background: #f3f4f6;
+  color: #374151;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:hover { background: #e5e7eb; }
+}
+
+.btn-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #6b7280;
+  flex-shrink: 0;
+  transition: background 0.15s;
+
+  &:hover { background: #f3f4f6; }
+}
+
+// ── Spinner ───────────────────────────────────────────────────────────────────
+
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
